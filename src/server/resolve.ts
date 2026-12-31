@@ -80,7 +80,8 @@ export async function folderNames(payload: Payload, { folderSlug }: PageTree, id
     collection: folderSlug as CollectionSlug, where: { id: { in: readable } }, depth: 0, limit: 0, pagination: false,
     ...(req ? { overrideAccess: false, user: req.user, req } : { overrideAccess: true }),
   }).catch((error: unknown) => { if (error instanceof Forbidden) return { docs: [] }; throw error })
-  return new Map((docs as unknown as Doc[]).map((doc) => [String(doc.id), typeof doc.name === 'string' ? doc.name : '']))
+  // Someone can be allowed to see a folder but not its name. Payload then leaves the field out.
+  return new Map((docs as unknown as Doc[]).filter(({ name }) => !req || name !== undefined).map(({ id, name }) => [String(id), typeof name === 'string' ? name : '']))
 }
 
 const walk = (items: readonly MenuEntry[], visit: (entry: MenuEntry) => void) => { for (const entry of items) { visit(entry); walk(entry.items ?? [], visit) } }

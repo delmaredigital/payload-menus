@@ -35,7 +35,7 @@ const pageTree: Plugin = (config) => ({
   ...config, custom: { ...config.custom, pageTree: { collections: ['pages'], folderSlug: 'payload-folders' } },
   collections: [
     ...(config.collections ?? []).map((collection) => (collection.slug === 'pages' ? { ...collection, fields: [...collection.fields, { name: 'folder', type: 'relationship' as const, relationTo: 'payload-folders' as never }, { name: 'sortOrder', type: 'number' as const }] } : collection)),
-    { slug: 'payload-folders', access: { read: ({ req }) => (req.user as { folders?: boolean } | null)?.folders === true }, fields: [{ name: 'name', type: 'text' }, { name: 'folder', type: 'relationship', relationTo: 'payload-folders' as never }] },
+    { slug: 'payload-folders', access: { read: ({ req }) => (req.user as { folders?: boolean } | null)?.folders === true }, fields: [{ name: 'name', type: 'text', access: { read: ({ req }) => (req.user as { nameless?: boolean } | null)?.nameless !== true } }, { name: 'folder', type: 'relationship', relationTo: 'payload-folders' as never }] },
   ],
 })
 
@@ -46,7 +46,7 @@ export async function createSite(options: MenusPluginOptions = {}, { folders = f
     db: await database(), admin: { user: 'users' },
     localization: { locales: ['en', 'de'], defaultLocale: 'en', fallback: true },
     collections: [
-      { slug: 'users', auth: true, access: { admin: ({ req }) => (req.user as { customer?: boolean } | null)?.customer !== true }, fields: [{ name: 'customer', type: 'checkbox' }, { name: 'folders', type: 'checkbox', defaultValue: true }] },
+      { slug: 'users', auth: true, access: { admin: ({ req }) => (req.user as { customer?: boolean } | null)?.customer !== true }, fields: [{ name: 'customer', type: 'checkbox' }, { name: 'folders', type: 'checkbox', defaultValue: true }, { name: 'nameless', type: 'checkbox' }] },
       { slug: 'customers', auth: true, fields: [] },
       { slug: 'pages', admin: { useAsTitle: 'title' }, versions: { drafts: true }, access: { read: signedInOrPublished }, fields: [{ name: 'title', type: 'text', localized: true }, { name: 'slug', type: 'text' }, { name: 'isHomepage', type: 'checkbox' }] },
       { slug: 'posts', admin: { useAsTitle: 'name' }, access: { read: () => true }, fields: [{ name: 'name', type: 'text' }, { name: 'slug', type: 'text' }, { name: 'year', type: 'number' }] },

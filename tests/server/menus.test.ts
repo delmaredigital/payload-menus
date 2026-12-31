@@ -86,6 +86,27 @@ describe('the page tree', () => {
     expect((await request('PATCH', `/menus/${id}`, { title: 'New name', definition, _status: 'published' }, token)).status).toBe(200)
     expect(labels(await getMenu(payload, 'shown'))).toEqual(['Project Falcon'])
   })
+  it('doesn’t let such an editor bring the name out by changing what is live', async () => {
+    const { payload, create, page, menu, request, login } = await createSite({}, { folders: true })
+    const [folder, start] = [await create('payload-folders', { name: 'Project Falcon' }), await page('Start', 'start')]
+    const tokens = [await login('users', { folders: false }, 'junior'), await login('users', { nameless: true }, 'nameless')]
+    const entry = { id: 'f', type: 'folder', folder: folder.id }
+    const to = ref(start.id)
+    const publish = async (key: string, before: object, after: object, token: string) => {
+      const { id } = await menu(key, [before])
+      return (await request('PATCH', `/menus/${id}`, { definition: { layout: 'bar', collapseAt: 768, items: [after] }, _status: 'published' }, token)).status
+    }
+    for (const [index, token] of tokens.entries()) {
+      const key = (name: string) => `${name}-${index}`
+      expect(await publish(key('label'), { ...entry, page: to, label: 'Services' }, { ...entry, page: to }, token)).toBe(400)
+      expect(await publish(key('language'), { ...entry, page: to, label: { en: 'Services', de: 'Angebot' } }, { ...entry, page: to, label: { en: 'Services' } }, token)).toBe(400)
+      expect(await publish(key('empty'), entry, { ...entry, page: to }, token)).toBe(400)
+      expect(await publish(key('own'), { ...entry, page: to, label: 'Services' }, { ...entry, page: to, label: 'What we do' }, token)).toBe(200)
+      expect(await publish(key('same'), { ...entry, page: to }, { ...entry, page: to, description: 'New' }, token)).toBe(200)
+      expect((await request('POST', '/menus', { title: 'New', definition: { layout: 'bar', collapseAt: 768, items: [{ ...entry, page: to }] }, _status: 'published' }, token)).status).toBe(400)
+      for (const name of ['label', 'language', 'empty', 'own']) for (const locale of ['en', 'de']) expect(JSON.stringify(await getMenu(payload, key(name), { locale }))).not.toContain('Falcon')
+    }
+  })
   it('isn’t needed', async () => {
     const { payload, menu, request, tokens } = await createSite()
     await menu('main', [{ id: 'f', type: 'folder', folder: 1 }, { id: 'l', type: 'link', label: 'Shop', url: '/shop' }])
@@ -154,6 +175,31 @@ describe('the builder’s side', () => {
       expect(body.title).toBe(both.find(({ status }) => status === 200)!.body.doc.title)
       expect((await save('Three', body.updatedAt)).status).toBe(200)
     }
+  })
+  it('lets no save through that started from an older version, however late it comes', async () => {
+    let hold: (() => Promise<void>) | undefined
+    const { request, tokens, menu } = await createSite({ overrides: (collection) => ({ ...collection, hooks: { ...collection.hooks, beforeChange: [async ({ data }) => { if (data.title === 'Late') await hold?.(); return data }, ...(collection.hooks?.beforeChange ?? [])] } }) })
+    const { id, updatedAt } = await menu('late', [])
+    const save = (title: string, seen: string) => request('PATCH', `/menus/${id}?draft=true&seen=${encodeURIComponent(seen)}`, { title }, tokens.editor)
+    let go = () => {}
+    const there = new Promise<void>((arrived) => { hold = () => { arrived(); return new Promise<void>((next) => { go = next }) } })
+    const late = save('Late', updatedAt)
+    await there
+    const first = await save('First', updatedAt)
+    const second = await save('Second', first.body.doc.updatedAt)
+    go()
+    expect([first.status, second.status, (await late).status]).toEqual([200, 200, 409])
+    expect((await request('GET', `/menus/${id}?draft=true`, undefined, tokens.editor)).body.title).toBe('Second')
+  })
+  it('goes on after a server stopped in the middle of a save', async () => {
+    const { request, tokens, menu, payload } = site
+    const { id, updatedAt } = await menu('crash', [])
+    const save = () => request('PATCH', `/menus/${id}?draft=true&seen=${encodeURIComponent(updatedAt)}`, { title: 'Next' }, tokens.editor)
+    const stopped = (ago: number) => payload.db.updateOne({ collection: 'menus' as never, where: { id: { equals: id } }, data: { turn: Date.parse(updatedAt), turnAt: Date.now() - ago } })
+    await stopped(5_000)
+    expect((await save()).status).toBe(409)
+    await stopped(61_000)
+    expect((await save()).status).toBe(200)
   })
   it('lets someone try again after a save that failed', async () => {
     const { request, tokens, menu } = site
