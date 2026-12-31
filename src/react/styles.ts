@@ -1,11 +1,12 @@
 /*
  * One class each, so that a site's own CSS can change anything. Colors come from
- * the page: `Canvas` and `CanvasText` are light or dark with its color scheme.
+ * the page: `Canvas` and `CanvasText` are light or dark with its color scheme. The
+ * variables weigh nothing, so `.pm { --pm-bg: … }` in a site's CSS always counts more.
  */
 const base = `
-.pm{--pm-ink:CanvasText;--pm-bg:Canvas;--pm-soft:color-mix(in srgb,var(--pm-ink) 7%,var(--pm-bg));--pm-line:color-mix(in srgb,var(--pm-ink) 16%,var(--pm-bg));--pm-quiet:color-mix(in srgb,var(--pm-ink) 68%,var(--pm-bg));--pm-button-bg:var(--pm-ink);--pm-button-ink:var(--pm-bg);--pm-radius:8px;--pm-gap:4px;line-height:1.4}
-:where([data-theme=dark],.dark) .pm{color-scheme:dark}
-:where([data-theme=light],.light) .pm{color-scheme:light}
+:where(.pm){--pm-ink:CanvasText;--pm-bg:Canvas;--pm-soft:color-mix(in srgb,var(--pm-ink) 7%,var(--pm-bg));--pm-line:color-mix(in srgb,var(--pm-ink) 16%,var(--pm-bg));--pm-quiet:color-mix(in srgb,var(--pm-ink) 68%,var(--pm-bg));--pm-button-bg:var(--pm-ink);--pm-button-ink:var(--pm-bg);--pm-radius:8px;--pm-gap:4px;line-height:1.4}
+:where([data-theme=light],.light) :where(.pm){color-scheme:light}
+:where([data-theme=dark],.dark) :where(.pm){color-scheme:dark}
 .pm *,.pm *::before,.pm *::after{box-sizing:border-box}
 .pm ul{margin:0;padding:0;list-style:none}
 .pm li{margin:0}
@@ -24,11 +25,10 @@ const base = `
 .pm__more{display:grid;place-items:center;min-width:28px;min-height:40px;padding:0!important;border-radius:var(--pm-radius)}
 .pm .pm__button{min-height:40px;padding:8px 18px!important;border-radius:var(--pm-radius);background:var(--pm-button-bg);color:var(--pm-button-ink);text-decoration:none}
 .pm .pm__button:hover{opacity:.88}
-.pm__panel{position:absolute;z-index:50;inset-block-start:100%;inset-inline-start:0;width:max-content;min-width:200px;max-width:min(320px,calc(100vw - 24px));margin-top:6px;padding:8px;border:1px solid var(--pm-line);border-radius:calc(var(--pm-radius) + 4px);background:var(--pm-bg);color:var(--pm-ink);box-shadow:0 10px 30px rgb(0 0 0/.14);font-weight:400}
+.pm__panel{position:absolute;z-index:50;inset-block-start:100%;inset-inline-start:0;width:max-content;min-width:200px;max-width:min(320px,calc(100vw - 32px));margin-top:6px;padding:8px;border:1px solid var(--pm-line);border-radius:calc(var(--pm-radius) + 4px);background:var(--pm-bg);color:var(--pm-ink);box-shadow:0 10px 30px rgb(0 0 0/.14);font-weight:400}
 .pm__panel::before{content:'';position:absolute;inset:-7px 0 auto;height:7px}
 .pm__panel[hidden]{display:none}
-.pm__panel[data-end=true]{inset-inline:auto 0}
-.pm__panel[data-groups=true]{max-width:min(820px,calc(100vw - 24px))}
+.pm__panel[data-groups=true]{max-width:min(820px,calc(100vw - 32px))}
 .pm__panel[data-groups=true]>ul{display:grid;grid-template-columns:repeat(var(--pm-columns),minmax(170px,1fr));gap:12px 16px}
 .pm__link{display:block;padding:8px 12px;border-radius:var(--pm-radius)}
 a.pm__link:hover{background:var(--pm-soft)}

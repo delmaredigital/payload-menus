@@ -1,26 +1,25 @@
 'use client'
 
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { readMenu } from '../core/readMenu.js'
 import type { Menu as MenuData } from '../core/types.js'
 import { Menu, type MenuProps } from '../next/index.js'
 
-const isMenu = (value: unknown): value is MenuData => typeof value === 'object' && value !== null && Array.isArray((value as MenuData).items) && typeof (value as MenuData).collapseAt === 'number'
-
-/** The menu that came with the page. In the editor, and on a page that brought none, it is loaded here. */
+/** The menu that came with the page: nothing if that says there is none. Without word of it, such as in the editor, it is loaded here. */
 export function MenuLoader({ id, loaded, url, locale, missing, ...rest }: Omit<MenuProps, 'menu'> & { id: string | number; loaded?: unknown; url: string; locale?: string; missing?: ReactNode }) {
-  const [found, setFound] = useState<MenuData | null>()
-  const ready = isMenu(loaded) ? loaded : undefined
+  const [found, setFound] = useState<{ from: string; menu: MenuData | null }>()
   const waits = loaded === undefined
+  const from = `${url}/live/${encodeURIComponent(id)}?by=id${locale ? `&locale=${encodeURIComponent(locale)}` : ''}`
   useEffect(() => {
     if (!waits) return
     let here = true
-    setFound(undefined)
-    fetch(`${url}/live/${encodeURIComponent(id)}?by=id${locale ? `&locale=${encodeURIComponent(locale)}` : ''}`)
+    fetch(from)
       .then(async (response) => (response.ok ? ((await response.json()) as { menu?: unknown }).menu : null))
-      .then((menu) => { if (here) setFound(isMenu(menu) ? menu : null) })
-      .catch(() => { if (here) setFound(null) })
+      .then((menu) => { if (here) setFound({ from, menu: readMenu(menu) }) })
+      .catch(() => { if (here) setFound({ from, menu: null }) })
     return () => { here = false }
-  }, [id, url, locale, waits])
-  const menu = ready ?? found
-  return menu?.items.length ? <Menu {...rest} menu={menu} /> : menu === undefined && waits ? null : missing
+  }, [from, waits])
+  const menu = useMemo(() => (waits ? undefined : readMenu(loaded)), [waits, loaded]) ?? (waits && found?.from === from ? found.menu : undefined)
+  if (menu?.items.length) return <Menu {...rest} menu={menu} />
+  return waits && found?.from !== from ? null : missing
 }

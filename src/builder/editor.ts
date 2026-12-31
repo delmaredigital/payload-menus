@@ -20,7 +20,8 @@ export interface Editor {
   select: (id: Selection) => void
   task?: Task
   startTask: (task: Task | undefined) => void
-  edit: (change: (items: readonly MenuEntry[]) => MenuEntry[] | undefined, tag?: string) => void
+  /** Makes a change, or says why it can't be made. Returns whether it was. */
+  edit: (change: (items: readonly MenuEntry[]) => MenuEntry[] | undefined, tag?: string) => boolean
   /** What the entries refer to. Nothing for what hasn't been looked up yet. */
   known: Looked
   /** Whether everything has been looked up, so that what isn't there is gone. */
@@ -67,7 +68,7 @@ export function whyHidden(entry: MenuEntry, { known, settled, shown }: Pick<Edit
   if (!settled || shown.has(entry.id)) return
   if (type === 'folder') {
     const found = own(known.folders, String(folder))
-    return found ? { mark: t('Empty'), text: t('This folder has no published pages. Visitors see this entry as soon as it has one.') } : { mark: t('Not found'), text: t('This folder was deleted. Visitors don’t see this entry.') }
+    return found ? { mark: t('Empty'), text: t('This folder has no published pages. Visitors see this entry as soon as it has one.') } : { mark: t('Not found'), text: t('This folder was deleted, or you may not open it.') }
   }
   if (type === 'heading') return { mark: t('Empty'), text: items?.length ? t('Visitors can’t see anything under this heading yet, so they don’t see the heading either.') : t('A heading shows once there is something under it.') }
 }

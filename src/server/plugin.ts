@@ -13,7 +13,13 @@ const shared = globalThis as { [CONTEXTS]?: WeakMap<object, MenusContext> }
 const contexts = (shared[CONTEXTS] ??= new WeakMap())
 
 /** Sites often have customer logins too, so being signed in is not enough. */
-const isAdminUser: Access = ({ req }) => Boolean(req.user) && req.user?.collection === req.payload.config.admin.user
+const isAdminUser: Access = async (args) => {
+  const { user, payload } = args.req
+  if (!user || user.collection !== payload.config.admin.user) return false
+  // Some sites keep customers and staff in one collection, and say here who gets into the admin.
+  const enter = payload.collections[user.collection as CollectionSlug]?.config.access.admin
+  return enter ? Boolean(await enter(args as never)) : true
+}
 const linked = (given: NonNullable<MenusPluginOptions['collections']>): Record<string, LinkedCollection> =>
   (Array.isArray(given) ? Object.fromEntries((given as readonly string[]).map((slug) => [slug, {}])) : Object.fromEntries(Object.entries(given).map(([slug, how]) => [slug, how === true ? {} : how])))
 
@@ -44,13 +50,23 @@ export const menusPlugin = (options: MenusPluginOptions = {}): Plugin => (config
   }
 }
 
-/** Visitors see nothing of a draft, so its changes don't count. */
+/**
+ * Visitors see nothing of a draft, so saving one doesn't count. Taking something
+ * offline does. There, Payload's hooks can show a draft before and after, because
+ * the newest version was one. So it goes by what was asked for.
+ */
 function tellChanges(collection: CollectionConfig, onChange: NonNullable<MenusPluginOptions['onChange']>): CollectionConfig {
   const isLive = (doc: { _status?: string } | undefined) => Boolean(doc) && doc?._status !== 'draft'
   const tell = (req: PayloadRequest) => onChange({ req })
+  const keyOf = (id: unknown) => `payloadMenusDraft:${collection.slug}:${String(id)}`
   return { ...collection, hooks: {
     ...collection.hooks,
-    afterChange: [...(collection.hooks?.afterChange ?? []), async ({ doc, previousDoc, operation, req }) => { if (isLive(doc) || (operation === 'update' && isLive(previousDoc))) await tell(req); return doc }],
+    beforeOperation: [...(collection.hooks?.beforeOperation ?? []), ({ args, operation, req }) => {
+      const { id, draft } = args as { id?: number | string; draft?: boolean }
+      if (id !== undefined && (operation === 'update' || operation === 'updateByID')) req.context[keyOf(id)] = draft === true
+      return args
+    }],
+    afterChange: [...(collection.hooks?.afterChange ?? []), async ({ doc, operation, req }) => { if (isLive(doc) || (operation === 'update' && req.context[keyOf(doc.id)] !== true)) await tell(req); return doc }],
     afterDelete: [...(collection.hooks?.afterDelete ?? []), async ({ doc, req }) => { await tell(req); return doc }],
   } }
 }

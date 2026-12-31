@@ -1,4 +1,4 @@
-import { canHold, heightOf, MAX_DEPTH } from '../core/read.js'
+import { canHold, heightOf, MAX_DEPTH, MAX_ENTRIES } from '../core/read.js'
 import type { MenuEntry } from '../core/types.js'
 
 /* Changes to the entries of a menu. None of them touches what it is given. */
@@ -33,6 +33,11 @@ export function insert(items: Items, added: Items, { parent, index }: Place): Me
   return items.map((entry) => (entry.id === parent ? withItems(entry, insert(entry.items ?? [], added, { index })) : entry.items ? { ...entry, items: insert(entry.items, added, { parent, index }) } : entry))
 }
 
+/** Why a change can't be made: a menu that is too large or too deep would lose entries the next time it is read. */
+export function tooMuch(items: Items): 'many' | 'deep' | undefined {
+  if (items.reduce((sum, entry) => sum + 1 + countIn(entry), 0) > MAX_ENTRIES) return 'many'
+  if (items.some((entry) => heightOf(entry) > MAX_DEPTH)) return 'deep'
+}
 export const countIn = (entry: MenuEntry): number => (entry.items ?? []).reduce((sum, one) => sum + 1 + countIn(one), 0)
 const fits = (entry: MenuEntry, depth: number) => depth - 1 + heightOf(entry) <= MAX_DEPTH
 

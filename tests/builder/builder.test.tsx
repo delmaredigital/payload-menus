@@ -93,6 +93,40 @@ describe('Builder', () => {
     await waitFor(() => expect(document.activeElement).toBe(grip()))
     await waitFor(() => expect(last(save)[0]!.items!.map(({ id }) => id)).toEqual(['team', 'shop']), { timeout: 3000 })
   })
+  it('changes nothing that would make the menu too large or too deep, and says why', async () => {
+    const { save } = await open({}, Array.from({ length: 300 }, (_, index) => ({ id: `n${index}`, type: 'link', label: `L${index}`, url: '/' })))
+    await user.click(nav().getByRole('button', { name: 'L0' }))
+    await user.click(button('Duplicate'))
+    expect(screen.getByText('Nothing was changed, because a menu can have up to 300 entries.')).toBeTruthy()
+    expect(names()).toHaveLength(300)
+    expect(save).not.toHaveBeenCalled()
+  })
+  it('doesn’t add pages under an entry that has moved too deep meanwhile', async () => {
+    const link = (id: string, items?: MenuEntry[]): MenuEntry => ({ id, type: 'link', label: id, url: '/', ...(items && { items }) })
+    await open({}, [link('A', [link('B'), link('C')])])
+    await user.click(nav().getByRole('button', { name: 'C' }))
+    await user.click(button('Add entries under “C”'))
+    await user.click(await screen.findByRole('checkbox', { name: /Contact/ }))
+    button('Move “C”').focus()
+    await user.keyboard('{ArrowRight}')
+    await user.click(button('Add 1 page'))
+    expect(screen.getByText('Nothing was changed, because a menu has up to three levels.')).toBeTruthy()
+    expect(names()).toEqual(['A', 'B', 'C'])
+  })
+  it('saves before it duplicates, and doesn’t duplicate what it couldn’t save', async () => {
+    const done: string[] = []
+    let works = true
+    await open({ save: async ({ title }) => { done.push(`save ${title}`); return works ? { ok: true } : { ok: false, offline: true } }, onDuplicate: () => { done.push('duplicate') } })
+    const duplicate = async () => { await user.click(button('More')); await user.click(screen.getByRole('menuitem', { name: 'Duplicate this menu' })) }
+    await user.type(screen.getByRole('textbox', { name: 'Name of the menu' }), '2')
+    await duplicate()
+    await waitFor(() => expect(done).toEqual(['save Main2', 'duplicate']))
+    works = false
+    await user.type(screen.getByRole('textbox', { name: 'Name of the menu' }), '3')
+    await duplicate()
+    await screen.findByText(/Not saved/)
+    expect(done).toEqual(['save Main2', 'duplicate', 'save Main23'])
+  })
   it('removes an entry with what is under it, and brings it back', async () => {
     await open()
     await user.click(nav().getByRole('button', { name: 'About' }))

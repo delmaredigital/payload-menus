@@ -151,7 +151,6 @@ export const fr: Texts = {
   'This page was deleted, or you may not open it. Visitors don’t see this entry.': 'Cette page a été supprimée, ou vous ne pouvez pas l’ouvrir. Les visiteurs ne voient pas cette entrée.',
   Empty: 'Vide',
   'This folder has no published pages. Visitors see this entry as soon as it has one.': 'Ce dossier n’a pas de pages publiées. Les visiteurs voient cette entrée dès qu’il en a une.',
-  'This folder was deleted. Visitors don’t see this entry.': 'Ce dossier a été supprimé. Les visiteurs ne voient pas cette entrée.',
   'Visitors can’t see anything under this heading yet, so they don’t see the heading either.': 'Les visiteurs ne voient encore rien sous ce titre, ils ne voient donc pas le titre non plus.',
   'A heading shows once there is something under it.': 'Un titre apparaît dès qu’il y a quelque chose en dessous.',
   Cancel: 'Annuler',
@@ -176,4 +175,9 @@ export const fr: Texts = {
   'This entry is too deep. A menu has up to three levels.': 'Cette entrée est trop profonde. Un menu a jusqu’à trois niveaux.',
   'A menu can have up to 300 entries.': 'Un menu peut avoir jusqu’à 300 entrées.',
   'This menu can’t be read.': 'Ce menu est illisible.',
+  'This folder was deleted, or you may not open it.': 'Ce dossier a été supprimé, ou vous ne pouvez pas l’ouvrir.',
+  'Nothing was changed, because a menu can have up to 300 entries.': 'Rien n’a été modifié, car un menu peut avoir jusqu’à 300 entrées.',
+  'Nothing was changed, because a menu has up to three levels.': 'Rien n’a été modifié, car un menu a jusqu’à trois niveaux.',
+  'A menu can have up to 300 entries, on up to three levels.': 'Un menu peut avoir jusqu’à 300 entrées, sur trois niveaux au plus.',
+  'This menu has a folder that you may not open. Remove it, or ask someone who may to publish the menu.': 'Ce menu contient un dossier que vous ne pouvez pas ouvrir. Retirez-le, ou demandez à une personne qui y a accès de publier le menu.',
 }

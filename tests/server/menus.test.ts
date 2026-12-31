@@ -73,6 +73,19 @@ describe('the page tree', () => {
     expect((await getMenu(payload, 'main'))!.items.map(({ label, items }) => [label, items!.map(({ label }) => label)])).toEqual([['Services', ['Zebra', 'Alpha', 'Beta']]])
     expect((await request('GET', '/menus/folders', undefined, tokens.editor)).body.folders).toEqual([{ id: inner.id, name: 'Print', path: 'Services', pages: 1 }, { id: folder.id, name: 'Services', path: '', pages: 3 }])
   })
+  it('keeps the name of a folder from an editor who may not read it, and from the site', async () => {
+    const { payload, create, page, menu, request, login } = await createSite({}, { folders: true })
+    const [folder, start] = [await create('payload-folders', { name: 'Project Falcon' }), await page('Start', 'start')]
+    const token = await login('users', { folders: false }, 'junior')
+    const definition = { layout: 'bar', collapseAt: 768, items: [{ id: 'f', type: 'folder', folder: folder.id, page: ref(start.id) }] }
+    expect(JSON.stringify((await request('POST', '/menus/look', { definition }, token)).body)).not.toContain('Falcon')
+    const refused = await request('POST', '/menus', { title: 'Main', key: 'main', definition, _status: 'published' }, token)
+    expect([refused.status, refused.body.errors[0].data.errors[0].path]).toEqual([400, 'definition'])
+    // Once someone who may has published it, it stays, whoever works on the menu.
+    const { id } = await menu('shown', definition.items)
+    expect((await request('PATCH', `/menus/${id}`, { title: 'New name', definition, _status: 'published' }, token)).status).toBe(200)
+    expect(labels(await getMenu(payload, 'shown'))).toEqual(['Project Falcon'])
+  })
   it('isn’t needed', async () => {
     const { payload, menu, request, tokens } = await createSite()
     await menu('main', [{ id: 'f', type: 'folder', folder: 1 }, { id: 'l', type: 'link', label: 'Shop', url: '/shop' }])
@@ -92,6 +105,10 @@ describe('the builder’s side', () => {
       expect([path, (await request(method, path, body)).status]).toEqual([path, expect.toSatisfy((status) => status === 401 || status === 403)])
       expect([path, (await request(method, path, body, tokens.customer)).status]).toEqual([path, 403])
     }
+  })
+  it('is not for a customer whom the site keeps out of the admin', async () => {
+    const token = await site.login('users', { customer: true }, 'shopper')
+    expect([(await site.request('GET', '/menus/pages', undefined, token)).status, (await site.request('POST', '/menus', { title: 'x' }, token)).status]).toEqual([403, 403])
   })
   it('says which pages visitors can open', async () => {
     const { request, tokens, page, payload } = site
@@ -126,6 +143,41 @@ describe('the builder’s side', () => {
     const refused = await request('PATCH', `/menus/${doc.id}`, { definition: half, _status: 'published' }, tokens.editor)
     expect([refused.status, refused.body.errors[0].data.errors[0].message]).toEqual([400, 'This entry needs a name. This link needs an address.'])
   })
+  it('lets one of two saves through that started from the same version', async () => {
+    const { request, tokens, menu } = site
+    for (let round = 0; round < 4; round++) {
+      const { id, updatedAt } = await menu(`race-${round}`, [])
+      const save = (title: string, seen = updatedAt) => request('PATCH', `/menus/${id}?${round % 2 ? 'draft=true&' : ''}seen=${encodeURIComponent(seen)}`, { title }, tokens.editor)
+      const both = await Promise.all([save('One'), save('Two')])
+      expect(both.map(({ status }) => status).sort()).toEqual([200, 409])
+      const { body } = await request('GET', `/menus/${id}?draft=true`, undefined, tokens.editor)
+      expect(body.title).toBe(both.find(({ status }) => status === 200)!.body.doc.title)
+      expect((await save('Three', body.updatedAt)).status).toBe(200)
+    }
+  })
+  it('lets someone try again after a save that failed', async () => {
+    const { request, tokens, menu } = site
+    const { id, updatedAt } = await menu('again', [])
+    const save = (data: object) => request('PATCH', `/menus/${id}?seen=${encodeURIComponent(updatedAt)}`, data, tokens.editor)
+    expect((await save({ title: '', _status: 'published' })).status).toBe(400)
+    expect((await save({ title: 'Better' })).status).toBe(200)
+  })
+  it('takes a menu offline while its newest draft is half finished, and keeps that', async () => {
+    const { request, tokens, menu, payload } = site
+    const { id } = await menu('offline', [{ id: 'a', type: 'link', label: 'A', url: '/' }])
+    const half = { layout: 'bar', collapseAt: 768, items: [{ id: 'b', type: 'link' }] }
+    expect((await request('PATCH', `/menus/${id}?draft=true`, { title: '', definition: half }, tokens.editor)).status).toBe(200)
+    expect((await request('PATCH', `/menus/${id}?draft=false`, { _status: 'draft' }, tokens.editor)).status).toBe(200)
+    expect(await getMenu(payload, 'offline')).toBeNull()
+    expect((await request('GET', `/menus/${id}?draft=true`, undefined, tokens.editor)).body.definition).toEqual(half)
+  })
+  it('refuses a draft that would lose entries when it is read', async () => {
+    const link = (id: string, items?: object[]) => ({ id, type: 'link', label: id, url: '/', ...(items && { items }) })
+    for (const items of [Array.from({ length: 301 }, (_, index) => link(`n${index}`)), [link('a', [link('b', [link('c', [link('d')])])])]]) {
+      const { status, body } = await site.request('POST', '/menus?draft=true', { title: 'Large', definition: { layout: 'bar', collapseAt: 768, items }, _status: 'draft' }, site.tokens.editor)
+      expect([status, body.errors[0].data.errors[0].message]).toEqual([400, 'A menu can have up to 300 entries, on up to three levels.'])
+    }
+  })
   it('stops two people from undoing each other’s work', async () => {
     const { request, tokens, menu } = site
     const { id, updatedAt } = await menu('both', [])
@@ -147,6 +199,12 @@ describe('options', () => {
     expect(await count(() => update('pages', made.id, { title: 'B' }, { draft: true }))).toBe(0)
     expect(await count(() => update('pages', made.id, { _status: 'published' }))).toBe(1)
     expect(await count(() => update('pages', made.id, { _status: 'draft' }))).toBe(1)
+    // Offline while there is a newer draft: then the hooks see a draft before and after.
+    for (const [collection, id] of [['pages', made.id], ['menus', (await menu('n', [])).id]] as const) {
+      await update(collection, id, { _status: 'published' })
+      expect(await count(() => update(collection, id, { title: 'C' }, { draft: true }))).toBe(0)
+      expect(await count(() => update(collection, id, { _status: 'draft' }))).toBe(1)
+    }
     expect(await count(() => menu('m', []))).toBe(1)
     expect(await count(() => create('payload-folders', { name: 'F' }))).toBe(1)
     expect(await count(() => create('posts', { name: 'P' }))).toBe(0)

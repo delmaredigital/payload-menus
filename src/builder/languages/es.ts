@@ -151,7 +151,6 @@ export const es: Texts = {
   'This page was deleted, or you may not open it. Visitors don’t see this entry.': 'Esta página se eliminó o usted no puede abrirla. Los visitantes no ven esta entrada.',
   Empty: 'Vacía',
   'This folder has no published pages. Visitors see this entry as soon as it has one.': 'Esta carpeta no tiene páginas publicadas. Los visitantes ven esta entrada en cuanto tenga una.',
-  'This folder was deleted. Visitors don’t see this entry.': 'Esta carpeta se eliminó. Los visitantes no ven esta entrada.',
   'Visitors can’t see anything under this heading yet, so they don’t see the heading either.': 'Los visitantes todavía no pueden ver nada debajo de este título, así que tampoco ven el título.',
   'A heading shows once there is something under it.': 'Un título aparece en cuanto haya algo debajo.',
   Cancel: 'Cancelar',
@@ -176,4 +175,9 @@ export const es: Texts = {
   'This entry is too deep. A menu has up to three levels.': 'Esta entrada está a demasiada profundidad. Un menú tiene hasta tres niveles.',
   'A menu can have up to 300 entries.': 'Un menú puede tener hasta 300 entradas.',
   'This menu can’t be read.': 'No se puede leer este menú.',
+  'This folder was deleted, or you may not open it.': 'Esta carpeta se eliminó o usted no puede abrirla.',
+  'Nothing was changed, because a menu can have up to 300 entries.': 'No se cambió nada, porque un menú puede tener hasta 300 entradas.',
+  'Nothing was changed, because a menu has up to three levels.': 'No se cambió nada, porque un menú tiene hasta tres niveles.',
+  'A menu can have up to 300 entries, on up to three levels.': 'Un menú puede tener hasta 300 entradas, en hasta tres niveles.',
+  'This menu has a folder that you may not open. Remove it, or ask someone who may to publish the menu.': 'Este menú tiene una carpeta que usted no puede abrir. Quítela o pida a alguien con acceso que publique el menú.',
 }

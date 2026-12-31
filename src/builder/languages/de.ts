@@ -151,7 +151,6 @@ export const de: Texts = {
   'This page was deleted, or you may not open it. Visitors don’t see this entry.': 'Diese Seite wurde gelöscht, oder Sie dürfen sie nicht öffnen. Besucher sehen diesen Eintrag nicht.',
   Empty: 'Leer',
   'This folder has no published pages. Visitors see this entry as soon as it has one.': 'Dieser Ordner hat keine veröffentlichten Seiten. Besucher sehen diesen Eintrag, sobald er eine hat.',
-  'This folder was deleted. Visitors don’t see this entry.': 'Dieser Ordner wurde gelöscht. Besucher sehen diesen Eintrag nicht.',
   'Visitors can’t see anything under this heading yet, so they don’t see the heading either.': 'Besucher können noch nichts unter dieser Überschrift sehen, deshalb sehen sie auch die Überschrift nicht.',
   'A heading shows once there is something under it.': 'Eine Überschrift erscheint, sobald etwas darunter ist.',
   Cancel: 'Abbrechen',
@@ -176,4 +175,9 @@ export const de: Texts = {
   'This entry is too deep. A menu has up to three levels.': 'Dieser Eintrag ist zu tief. Ein Menü hat bis zu drei Ebenen.',
   'A menu can have up to 300 entries.': 'Ein Menü kann bis zu 300 Einträge haben.',
   'This menu can’t be read.': 'Dieses Menü kann nicht gelesen werden.',
+  'This folder was deleted, or you may not open it.': 'Dieser Ordner wurde gelöscht, oder Sie dürfen ihn nicht öffnen.',
+  'Nothing was changed, because a menu can have up to 300 entries.': 'Es wurde nichts geändert, weil ein Menü bis zu 300 Einträge haben kann.',
+  'Nothing was changed, because a menu has up to three levels.': 'Es wurde nichts geändert, weil ein Menü bis zu drei Ebenen hat.',
+  'A menu can have up to 300 entries, on up to three levels.': 'Ein Menü kann bis zu 300 Einträge auf bis zu drei Ebenen haben.',
+  'This menu has a folder that you may not open. Remove it, or ask someone who may to publish the menu.': 'In diesem Menü ist ein Ordner, den Sie nicht öffnen dürfen. Entfernen Sie ihn, oder bitten Sie jemanden mit Zugriff, das Menü zu veröffentlichen.',
 }

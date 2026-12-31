@@ -77,11 +77,19 @@ import { getPayload } from 'payload'
 import { getMenu } from '@delmaredigital/payload-menus'
 import { Menu } from '@delmaredigital/payload-menus/next'
 
-const payload = await getPayload({ config })
-
-<header>
-  <Menu menu={await getMenu(payload, 'header')} label="Main" />
-</header>
+export default async function Layout({ children }: { children: React.ReactNode }) {
+  const payload = await getPayload({ config })
+  return (
+    <html lang="en">
+      <body>
+        <header>
+          <Menu menu={await getMenu(payload, 'header')} label="Main" />
+        </header>
+        {children}
+      </body>
+    </html>
+  )
+}
 ```
 
 Then open **Menus** in the admin, create the header, add your pages and publish it.

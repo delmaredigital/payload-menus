@@ -93,7 +93,8 @@ export function createMenuBlock({ label = 'Menu', editorTexts, texts, className,
     render: ({ menu, loaded, puck }: MenuBlockProps & { puck?: { isEditing?: boolean } }) => {
       const id = menu && typeof menu === 'object' ? menu.id : undefined
       if (typeof id !== 'string' && typeof id !== 'number') return puck?.isEditing ? <div style={note}>{words.empty}</div> : <></>
-      const shown = <MenuLoader id={id} loaded={loaded} url={url} locale={locale} texts={texts} className={className} missing={puck?.isEditing ? <div style={note}>{words.unavailable}</div> : undefined} />
+      // In the editor, whatever is stored there belongs to the menu that was chosen before, if to any.
+      const shown = <MenuLoader id={id} loaded={puck?.isEditing ? undefined : loaded} url={url} locale={locale} texts={texts} className={className} missing={puck?.isEditing ? <div style={note}>{words.unavailable}</div> : undefined} />
       // Clicks in the editor select the block instead of following a link.
       return puck?.isEditing ? <div inert>{shown}</div> : shown
     },

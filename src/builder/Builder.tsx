@@ -16,7 +16,7 @@ import { mark, useT } from './translate.js'
 import { Confirm, IconButton, Menu, NumberRow, Select, TextRow, isNarrow } from './ui.js'
 import { useAutosave, useDraft, type Draft } from './useDraft.js'
 
-export type SaveResult = { ok: true } | { ok: false; conflict?: boolean; /** The key is in use by another menu. */ taken?: boolean; /** Nobody answered. */ offline?: boolean }
+export type SaveResult = { ok: true } | { ok: false; conflict?: boolean; /** The key is in use by another menu. */ taken?: boolean; /** What is wrong with the entries, in English. */ message?: string; /** Nobody answered. */ offline?: boolean }
 
 export interface BuilderProps extends Pick<Editor, 'loadFolders' | 'collections'> {
   search: (text: string, locale: string | undefined) => ReturnType<Editor['search']>
@@ -29,7 +29,8 @@ export interface BuilderProps extends Pick<Editor, 'loadFolders' | 'collections'
   unpublish?: () => Promise<SaveResult>
   /** Asks what the entries refer to. Undefined when that can't be known right now. */
   look: (definition: Draft['definition'], locale: string | undefined) => Promise<Looked | undefined>
-  onDuplicate?: () => void
+  /** Runs once everything is saved, because it copies what is stored. */
+  onDuplicate?: () => void | Promise<void>
   onDelete?: () => void
   onTitle?: (title: string) => void
   readOnly?: boolean
@@ -117,9 +118,15 @@ export function Builder(props: BuilderProps) {
 
   /* Editing */
   const edit = useCallback<Editor['edit']>((update, tag) => {
-    if (readOnly) return
-    change((draft) => { const items = update(draft.definition.items); return items ? { definition: { ...draft.definition, items } } : {} }, tag)
-  }, [change, readOnly])
+    const items = readOnly ? undefined : update(newest.current.items)
+    if (!items) return false
+    const why = ops.tooMuch(items)
+    if (why) { setNotice({ text: why === 'many' ? t('Nothing was changed, because a menu can have up to 300 entries.') : t('Nothing was changed, because a menu has up to three levels.') }); return false }
+    // Newer than `definition` while several changes come before the next render.
+    newest.current = { ...newest.current, items }
+    change((draft) => ({ definition: { ...draft.definition, items } }), tag)
+    return true
+  }, [change, readOnly, t])
   const find = useCallback<Editor['search']>((text) => search(text, locale), [search, locale])
   const editor = useMemo<Editor>(() => ({ definition, readOnly, locale, fallback: defaultLocale, selected, select, task, startTask, edit, known, settled, shown, remember, search: find, loadFolders, collections }), [definition, readOnly, locale, defaultLocale, selected, select, task, startTask, edit, known, settled, shown, remember, find, loadFolders, collections])
   const found = ops.find(definition.items, selected)
@@ -149,7 +156,7 @@ export function Builder(props: BuilderProps) {
     return () => window.removeEventListener('keydown', onKey)
   }, [undo, redo])
 
-  const failed = (result: SaveResult & { ok: false }) => (result.taken ? t('Another menu already has this key. Choose another one in the menu settings.') : result.offline ? t('That didn’t work, because the server couldn’t be reached. Try again.') : t('That didn’t work, because the server refused it. Reload the page, or ask your developer to look at the server’s log.'))
+  const failed = (result: SaveResult & { ok: false }) => (result.taken ? t('Another menu already has this key. Choose another one in the menu settings.')  : result.message ? t(result.message) : result.offline ? t('That didn’t work, because the server couldn’t be reached. Try again.') : t('That didn’t work, because the server refused it. Reload the page, or ask your developer to look at the server’s log.'))
   const onPublish = async () => {
     const issues = [...(draft.title.trim() ? [] : [{ text: t('Give the menu a name first. Only your team sees it.') }]), ...problemsIn(definition).map(({ id, text }) => ({ id, text: t(text) }))]
     setProblems(issues)
@@ -192,7 +199,7 @@ export function Builder(props: BuilderProps) {
           <IconButton className="pmb-iconbutton--line" icon={full ? 'shrink' : 'expand'} label={full ? t('Leave full screen') : t('Full screen')} onClick={() => setFull(!full)} />
           {!readOnly && <Menu
             label={t('More')} icon="more" items={[
-              ...(props.onDuplicate ? [{ label: t('Duplicate this menu'), onClick: props.onDuplicate }] : []),
+              ...(props.onDuplicate ? [{ label: t('Duplicate this menu'), onClick: () => void autosave.exclusive(async () => props.onDuplicate!()) }] : []),
               ...(unpublish && published ? [{ label: t('Take it offline'), onClick: () => setAsking('unpublish') }] : []),
               ...(props.onDelete ? [{ label: t('Delete this menu'), danger: true, onClick: () => setAsking('delete') }] : []),
             ]}

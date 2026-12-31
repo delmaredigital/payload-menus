@@ -35,7 +35,7 @@ const pageTree: Plugin = (config) => ({
   ...config, custom: { ...config.custom, pageTree: { collections: ['pages'], folderSlug: 'payload-folders' } },
   collections: [
     ...(config.collections ?? []).map((collection) => (collection.slug === 'pages' ? { ...collection, fields: [...collection.fields, { name: 'folder', type: 'relationship' as const, relationTo: 'payload-folders' as never }, { name: 'sortOrder', type: 'number' as const }] } : collection)),
-    { slug: 'payload-folders', access: { read: ({ req }) => Boolean(req.user) }, fields: [{ name: 'name', type: 'text' }, { name: 'folder', type: 'relationship', relationTo: 'payload-folders' as never }] },
+    { slug: 'payload-folders', access: { read: ({ req }) => (req.user as { folders?: boolean } | null)?.folders === true }, fields: [{ name: 'name', type: 'text' }, { name: 'folder', type: 'relationship', relationTo: 'payload-folders' as never }] },
   ],
 })
 
@@ -46,7 +46,7 @@ export async function createSite(options: MenusPluginOptions = {}, { folders = f
     db: await database(), admin: { user: 'users' },
     localization: { locales: ['en', 'de'], defaultLocale: 'en', fallback: true },
     collections: [
-      { slug: 'users', auth: true, fields: [] },
+      { slug: 'users', auth: true, access: { admin: ({ req }) => (req.user as { customer?: boolean } | null)?.customer !== true }, fields: [{ name: 'customer', type: 'checkbox' }, { name: 'folders', type: 'checkbox', defaultValue: true }] },
       { slug: 'customers', auth: true, fields: [] },
       { slug: 'pages', admin: { useAsTitle: 'title' }, versions: { drafts: true }, access: { read: signedInOrPublished }, fields: [{ name: 'title', type: 'text', localized: true }, { name: 'slug', type: 'text' }, { name: 'isHomepage', type: 'checkbox' }] },
       { slug: 'posts', admin: { useAsTitle: 'name' }, access: { read: () => true }, fields: [{ name: 'name', type: 'text' }, { name: 'slug', type: 'text' }, { name: 'year', type: 'number' }] },
@@ -58,14 +58,14 @@ export async function createSite(options: MenusPluginOptions = {}, { folders = f
   const cacheKey = `menus-${++count}`
   const payload: Payload = await getPayload({ config: built, key: cacheKey })
   const create = async (collection: string, data: object, more: object = {}) => (await payload.create({ collection, data, overrideAccess: true, ...more } as never)) as { id: Id; key?: string; updatedAt: string }
-  const login = async (collection: 'users' | 'customers') => {
-    const data = { email: `${collection}@example.com`, password: 'test-password' }
+  const login = async (collection: 'users' | 'customers', more: object = {}, name: string = collection) => {
+    const data = { email: `${name}@example.com`, password: 'test-password', ...more }
     await create(collection, data)
     return (await payload.login({ collection, data } as never) as { token: string }).token
   }
   const tokens = { editor: await login('users'), customer: await login('customers') }
   return {
-    payload, tokens, create,
+    payload, tokens, create, login,
     page: (title: string, slug: string, more: object = {}) => create('pages', { title, slug, _status: 'published', ...more }),
     menu: (key: string, items: unknown[], more: object = {}) => create('menus', { title: key, key, definition: { layout: 'bar', collapseAt: 768, items }, _status: 'published', ...more }),
     /** Payload's own REST handler: routing, sign-in and access rules included. */

@@ -68,6 +68,21 @@ export async function findPages(context: MenusContext, payload: Payload, collect
   }
 }
 
+/**
+ * The names of folders. Visitors can't read folders, so without a request this
+ * looks past the access rules: only for a menu that someone has published, whose
+ * folders were checked then. See `hiddenFolder`.
+ */
+export async function folderNames(payload: Payload, { folderSlug }: PageTree, ids: readonly Id[], req?: PayloadRequest): Promise<Map<string, string>> {
+  const readable = readableIds(payload, folderSlug, ids)
+  if (!readable.length) return new Map()
+  const { docs } = await payload.find({
+    collection: folderSlug as CollectionSlug, where: { id: { in: readable } }, depth: 0, limit: 0, pagination: false,
+    ...(req ? { overrideAccess: false, user: req.user, req } : { overrideAccess: true }),
+  }).catch((error: unknown) => { if (error instanceof Forbidden) return { docs: [] }; throw error })
+  return new Map((docs as unknown as Doc[]).map((doc) => [String(doc.id), typeof doc.name === 'string' ? doc.name : '']))
+}
+
 const walk = (items: readonly MenuEntry[], visit: (entry: MenuEntry) => void) => { for (const entry of items) { visit(entry); walk(entry.items ?? [], visit) } }
 
 /** Looks up everything a menu refers to, with one query for each collection. */
@@ -98,16 +113,7 @@ export async function lookUp(context: MenusContext, payload: Payload, items: rea
           inside.get(String(folder))?.push(page)
         }
       })(),
-      (async () => {
-        const collection = tree!.folderSlug as CollectionSlug
-        const visitor = options.reader === 'visitor'
-        const { docs } = await payload.find({
-          collection, where: { id: { in: folders } }, depth: 0, limit: 0, pagination: false,
-          // Visitors can't read folders. An editor put this one in the menu, and the name is all that is taken from it.
-          ...(visitor ? { overrideAccess: true } : { overrideAccess: false, user: (options.reader as PayloadRequest).user, req: options.reader as PayloadRequest }),
-        }).catch((error: unknown) => { if (error instanceof Forbidden) return { docs: [] }; throw error })
-        for (const doc of docs as unknown as Doc[]) names.set(String(doc.id), typeof doc.name === 'string' ? doc.name : '')
-      })(),
+      folderNames(payload, tree!, folders, options.reader === 'visitor' ? undefined : options.reader).then((found) => { for (const [id, name] of found) names.set(id, name) }),
     ] : []),
   ])
   // A folder without a name here is gone, and its pages with it.

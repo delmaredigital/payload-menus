@@ -88,6 +88,34 @@ describe('Menu', () => {
     await user.click(within(screen.getByRole('dialog')).getByRole('link', { name: 'Home' }))
     expect(screen.queryByRole('dialog')).toBeNull()
   })
+  it('closes the phone menu on the way to a place on the same page, and gives the focus back', async () => {
+    // Like a router: it goes there itself, and the path stays the same.
+    const Link = ({ href, ...rest }: { href: string }) => <a href={href} {...rest} onClick={(event) => event.preventDefault()} />
+    render(<Menu menu={{ ...menu, items: [{ id: 'x', label: 'Prices', href: '/a#prices' }, { id: 'y', label: 'Other', href: '/b', newTab: true }] }} current="/a" Link={Link} />)
+    const closed = vi.spyOn(HTMLDialogElement.prototype, 'close')
+    await user.click(phoneButton())
+    await user.click(within(screen.getByRole('dialog')).getByRole('link', { name: 'Other' }))
+    expect(screen.getByRole('dialog')).toBeTruthy()
+    await user.click(within(screen.getByRole('dialog')).getByRole('link', { name: 'Prices' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    await user.click(phoneButton())
+    await user.click(button('Close'))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    // The browser gives the focus back when a dialog closes, but not when it is just removed.
+    expect(closed).toHaveBeenCalledTimes(2)
+  })
+  it('keeps a dropdown inside the screen on both sides', async () => {
+    render(<Menu menu={menu} />)
+    Object.defineProperty(document.documentElement, 'clientWidth', { value: 820, configurable: true })
+    const panel = button('About').closest('li')!.querySelector<HTMLElement>('.pm__panel')!
+    panel.getBoundingClientRect = () => ({ left: 400, right: 1146 }) as DOMRect
+    await user.click(button('About'))
+    expect(panel.style.translate).toBe('-334px')
+    await user.click(button('About'))
+    panel.getBoundingClientRect = () => ({ left: 100, right: 950 }) as DOMRect
+    await user.click(button('About'))
+    expect(panel.style.translate).toBe('-92px')
+  })
   it('closes everything when the page changes', async () => {
     const { rerender } = render(<Menu menu={menu} current="/a" />)
     await user.click(button('About'))

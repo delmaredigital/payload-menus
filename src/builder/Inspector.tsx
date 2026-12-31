@@ -36,7 +36,7 @@ export function Inspector({ found, onRemove }: { found: ops.Found; onRemove: () 
         <h2>{t(KINDS[type])}</h2>
         {!readOnly && <div className="pmb-panel__actions">
           {steps.map(({ way, can }) => <IconButton key={way} icon={way} label={names[way]} disabled={!can} onClick={() => edit((items) => ops.step(items, id, way))} />)}
-          <IconButton icon="copy" label={t('Duplicate')} onClick={() => { const copy = ops.duplicate(definition.items, id); if (copy) { edit(() => copy.items); select(copy.id) } }} />
+          <IconButton icon="copy" label={t('Duplicate')} onClick={() => { const copy = ops.duplicate(definition.items, id); if (copy && edit(() => copy.items)) select(copy.id) }} />
           <IconButton icon="bin" label={t('Remove from the menu')} onClick={onRemove} />
         </div>}
       </div>

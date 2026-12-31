@@ -99,8 +99,7 @@ export function Adding({ parent }: { parent?: string }) {
   const above = ops.find(definition.items, parent)
   const add = (entries: Omit<MenuEntry, 'id'>[]) => {
     const added = entries.map((entry): MenuEntry => ({ ...entry, id: ops.newId() }))
-    edit((items) => ops.insert(items, added, { parent, index: parent === undefined ? items.length : ops.find(items, parent)?.entry.items?.length ?? 0 }))
-    select(added[0]!.id)
+    if (edit((items) => ops.insert(items, added, { parent, index: parent === undefined ? items.length : ops.find(items, parent)?.entry.items?.length ?? 0 }))) select(added[0]!.id)
   }
   const kinds = [{ value: 'pages', label: t('Pages') }, ...(!above || above.depth < 2 ? [{ value: 'folders', label: t('Folder') }] : []), { value: 'link', label: t('Link') }, ...(!above || above.depth < 2 ? [{ value: 'heading', label: t('Heading') }] : [])]
   return (

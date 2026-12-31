@@ -26,6 +26,9 @@ export interface ViewProps extends MenuProps {
   still?: boolean
 }
 
+/** Between a dropdown and the edge of the screen. */
+const EDGE = 8
+
 const Arrow = () => <svg className="pm__arrow" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" /></svg>
 /** From the top to the entry, or nothing if it isn't there. */
 function trail(items: readonly MenuItem[], fits: (item: MenuItem) => boolean): string[] {
@@ -134,15 +137,24 @@ function Bar({ items, around, reveal }: { items: readonly MenuItem[]; around: Ar
 /** Always there, so that search engines and visitors without JavaScript have its links in the page. */
 function Panel({ id, items, open, around }: { id: string; items: readonly MenuItem[]; open: boolean; around: Around }) {
   const ref = useRef<HTMLDivElement>(null)
-  const [end, setEnd] = useState(false)
+  const [shift, setShift] = useState(0)
   useLayoutEffect(() => {
-    if (!open) return setEnd(false)
-    const { left, right } = ref.current!.getBoundingClientRect()
-    if (left < 0 || right > ref.current!.ownerDocument.documentElement.clientWidth) setEnd(true)
+    if (!open) return setShift(0)
+    const panel = ref.current!
+    const { documentElement, defaultView } = panel.ownerDocument
+    // Kept inside the screen on both sides, whichever side the page is read from.
+    const place = () => setShift((now) => {
+      const { left, right } = panel.getBoundingClientRect()
+      const [from, to] = [left - now, right - now]
+      return Math.max(EDGE - from, Math.min(0, documentElement.clientWidth - EDGE - to))
+    })
+    place()
+    defaultView?.addEventListener('resize', place)
+    return () => defaultView?.removeEventListener('resize', place)
   }, [open])
   const groups = items.filter(({ items }) => items?.length).length
   return (
-    <div className="pm__panel" id={id} ref={ref} hidden={!open} data-end={end || undefined} data-groups={groups > 0 || undefined} style={groups ? { '--pm-columns': Math.min(4, items.length) } as CSSProperties : undefined}>
+    <div className="pm__panel" id={id} ref={ref} hidden={!open} data-groups={groups > 0 || undefined} style={{ ...(groups && { '--pm-columns': Math.min(4, items.length) }), ...(shift && { translate: `${shift}px` }) } as CSSProperties}>
       <Plain items={items} around={around} />
     </div>
   )
@@ -198,16 +210,18 @@ export function MenuView({ menu, label, current, Link = 'a', texts: own, classNa
 
   const openDrawer = () => { setFolds(new Set(trail(items, ({ href }) => path !== undefined && pathOf(href) === path))); setDrawer(true) }
   useEffect(() => { if (drawer && !still && !dialog.current?.open) dialog.current?.showModal() }, [drawer, still])
-  useEffect(() => setDrawer(false), [path])
+  /** The browser's own way, which gives the focus back to the button. Without it, the focus would be gone. */
+  const closeDrawer = useCallback(() => { if (still || !dialog.current?.open) setDrawer(false); else dialog.current.close() }, [still])
+  useEffect(() => closeDrawer(), [path, closeDrawer])
   // On a screen that got wider, the page behind it would stay out of reach.
   useEffect(() => {
     const view = root.current?.ownerDocument.defaultView
     if (!drawer || !view?.matchMedia) return
     const wide = view.matchMedia(`(min-width:${width}px)`)
-    const close = () => { if (wide.matches) setDrawer(false) }
+    const close = () => { if (wide.matches) closeDrawer() }
     wide.addEventListener('change', close)
     return () => wide.removeEventListener('change', close)
-  }, [drawer, width])
+  }, [drawer, width, closeDrawer])
 
   const way = useMemo(() => (reveal === undefined ? undefined : trail(items, ({ id }) => id === reveal)), [reveal, items])
   const wayKey = way?.join()
@@ -233,9 +247,13 @@ export function MenuView({ menu, label, current, Link = 'a', texts: own, classNa
           {drawer && (
             <dialog
               ref={dialog} className="pm__drawer" aria-label={label ?? texts.menu} data-still={still || undefined} {...(still && { open: true })} onClose={() => setDrawer(false)}
-              onClick={(event: MouseEvent) => { if (event.target === dialog.current || (!still && !event.defaultPrevented && (event.target as Element).closest('a'))) setDrawer(false) }}
+              onClick={(event: MouseEvent) => {
+                // Also for a place on the same page, where no other page comes to close it. A new tab leaves everything as it is.
+                const link = still || event.metaKey || event.ctrlKey || event.shiftKey ? null : (event.target as Element).closest('a')
+                if (event.target === dialog.current || (link && link.target !== '_blank')) closeDrawer()
+              }}
             >
-              <div className="pm__head"><button type="button" className="pm__close" onClick={() => setDrawer(false)}>{texts.close}</button></div>
+              <div className="pm__head"><button type="button" className="pm__close" onClick={closeDrawer}>{texts.close}</button></div>
               <Folds items={only(items, 'larger')} around={around} open={folds} onToggle={(id) => setFolds((now) => { const next = new Set(now); if (!next.delete(id)) next.add(id); return next })} />
             </dialog>
           )}

@@ -48,7 +48,9 @@ export function createEndpoints(context: MenusContext): Omit<Endpoint, 'root'>[]
           }
         }
         note(definition.items)
-        return reply(req, { pages, folders: live!.folders } satisfies Looked)
+        // The names are those this person may read, and the pages those that visitors see.
+        const folders = Object.fromEntries(Object.entries(team!.folders).map(([id, { name }]) => [id, { name, pages: own(live!.folders, id)?.pages ?? [] }]))
+        return reply(req, { pages, folders } satisfies Looked)
       }),
     },
     {

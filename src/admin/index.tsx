@@ -120,7 +120,7 @@ function Edit({ doc, slug, request, settings, readOnly, published, canDelete, op
 
   const send = useCallback(async (body: object, query: string): Promise<SaveResult> => {
     const result = await request<{ doc: MenuDoc }>(`/${id}?depth=0&${query}&seen=${encodeURIComponent(updatedAt.current)}`, 'PATCH', body)
-    if (!result.ok) return { ok: false, conflict: result.status === 409, taken: result.fields?.includes('key'), offline: result.status === undefined }
+    if (!result.ok) return { ok: false, conflict: result.status === 409, taken: result.refused?.key !== undefined, message: result.refused?.definition, offline: result.status === undefined }
     updatedAt.current = result.data.doc.updatedAt
     onSaved(result.data.doc)
     return { ok: true }
@@ -151,7 +151,7 @@ function Edit({ doc, slug, request, settings, readOnly, published, canDelete, op
       {problem && <p role="alert" style={{ padding: '0 24px 12px', color: 'var(--theme-error-600, var(--color-text-danger))' }}>{problem}</p>}
       <Builder
         initial={initial} published={published} changed={doc._status !== 'published'} readOnly={readOnly} settings={settings} collections={collections} locales={locales} defaultLocale={(localization && localization.defaultLocale) || undefined} adminLocale={adminLocale}
-        save={save} publish={publish} unpublish={unpublish} look={look} search={search} loadFolders={loadFolders} onTitle={onTitle} onDuplicate={() => void duplicate()} onDelete={canDelete ? () => void remove() : undefined}
+        save={save} publish={publish} unpublish={unpublish} look={look} search={search} loadFolders={loadFolders} onTitle={onTitle} onDuplicate={duplicate} onDelete={canDelete ? () => void remove() : undefined}
       />
     </>
   )
