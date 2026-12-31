@@ -21,6 +21,7 @@ body{font:16px/1.5 system-ui,sans-serif}
 .pmp-columns{padding:40px 28px;border-top:1px solid color-mix(in srgb,CanvasText 12%,Canvas)}
 .pmp-list{width:260px;max-width:100%;box-sizing:border-box;padding:28px}
 .pm [data-marked=true]{outline:2px solid #1f8ac0!important;outline-offset:1px;border-radius:6px}
+.pm .pm__drawer [data-marked=true]{outline-offset:-3px}
 `
 
 /** The menu itself in a page of its own, so that the width of the screen counts as it does for visitors. */

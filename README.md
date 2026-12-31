@@ -8,7 +8,7 @@ A visual menu builder plugin for [Payload CMS](https://payloadcms.com). Editors 
 
 [![npm version](https://img.shields.io/npm/v/@delmaredigital/payload-menus)](https://www.npmjs.com/package/@delmaredigital/payload-menus) [![MIT license](https://img.shields.io/npm/l/@delmaredigital/payload-menus)](LICENSE) [![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/delmaredigital/payload-menus)
 
-> **Prerelease.** Expect API changes before 1.0. Read the [known limitations](https://plugins.delmaredigital.com/docs/menus/known-limitations) first.
+> **Prerelease.** Expect API changes and database migrations before 1.0. Read the [known limitations](https://plugins.delmaredigital.com/docs/menus/known-limitations) first.
 
 ## Features
 

@@ -53,7 +53,7 @@ function Anchor({ item, className, around, children }: { item: MenuItem; classNa
   const { Link, path, marked } = around
   // Checked here too: a page builder can hand over what someone stored in the page.
   const href = safeHref(item.href)
-  const mark = marked === item.id || (marked !== undefined && item.id.startsWith(`${marked}:`)) ? true : undefined
+  const mark = marked === item.id || undefined
   const inside = <>{item.label}{children}</>
   if (!href) return <span className={`${className} pm__name`} data-entry={item.id} data-marked={mark}>{inside}</span>
   const outside = /^[a-z][a-z0-9+.-]*:|^\/\//i.test(href)
