@@ -179,5 +179,5 @@ export const de: Texts = {
   'Nothing was changed, because a menu can have up to 300 entries.': 'Es wurde nichts geändert, weil ein Menü bis zu 300 Einträge haben kann.',
   'Nothing was changed, because a menu has up to three levels.': 'Es wurde nichts geändert, weil ein Menü bis zu drei Ebenen hat.',
   'A menu can have up to 300 entries, on up to three levels.': 'Ein Menü kann bis zu 300 Einträge auf bis zu drei Ebenen haben.',
-  'This menu has a folder that you may not open. Remove it, or ask someone who may to publish the menu.': 'In diesem Menü ist ein Ordner, den Sie nicht öffnen dürfen. Entfernen Sie ihn, oder bitten Sie jemanden mit Zugriff, das Menü zu veröffentlichen.',
+  'This menu has a folder that was deleted or that you may not open. Remove it, give it a name of its own, or ask someone who may open it to publish the menu.': 'In diesem Menü ist ein Ordner, der gelöscht wurde oder den Sie nicht öffnen dürfen. Entfernen Sie ihn, geben Sie dem Eintrag einen eigenen Namen, oder bitten Sie jemanden mit Zugriff, das Menü zu veröffentlichen.',
 }

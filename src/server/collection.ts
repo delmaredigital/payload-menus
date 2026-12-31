@@ -21,6 +21,8 @@ async function freeKey(slug: string, wanted: string, req: PayloadRequest): Promi
   for (let number = 1; ; number++) { const key = number === 1 ? wanted : `${wanted}-${number}`; if (!taken.has(key)) return key }
 }
 
+/** Whoever could write these could keep everyone else from saving. */
+const serverOnly = { create: () => false, update: () => false }
 /** Someone who takes a menu offline must not be stopped because the newest draft is half finished. */
 const isDraft = (data: unknown) => (data as { _status?: string } | undefined)?._status === 'draft'
 const refuse = (slug: string, path: string, message: string, req: PayloadRequest) => new ValidationError({ collection: slug, errors: [{ message, path }] }, req.t)
@@ -46,12 +48,19 @@ async function claimTurn(slug: string, id: number | string, { turn, turnAt }: Tu
   } catch (error) { if (isConflict(error)) return false; throw error }
 }
 
-const foldersIn = (items: readonly MenuEntry[]): MenuEntry[] => items.flatMap((entry) => [...(entry.type === 'folder' && entry.folder !== undefined ? [entry] : []), ...foldersIn(entry.items ?? [])])
+/** An entry for a folder, and the pages it is under. It only shows while all of them are published. */
+interface FolderEntry { entry: MenuEntry; under: readonly string[] }
+const target = ({ page }: MenuEntry) => (page ? refKey(page) : '')
+const foldersIn = (items: readonly MenuEntry[], under: readonly string[] = []): FolderEntry[] => items.flatMap((entry) => [
+  ...(entry.type === 'folder' && entry.folder !== undefined ? [{ entry, under }] : []),
+  ...foldersIn(entry.items ?? [], entry.type === 'page' ? [...under, target(entry)] : under),
+])
 /**
- * Whether this would show visitors the name of a folder that this person may not
- * read. What someone else has published stays, as long as it is the same: with a
- * page to go to, an entry that was empty would appear, and without its own label,
- * it takes the folder's name.
+ * Whether this could show visitors the name of a folder that this person can't
+ * read, now or later: a folder can get its name, or even its id, after the menu is
+ * published. What someone else has published stays, as long as it doesn't show in
+ * more cases than before: with a page to go to, without its own label, or out from
+ * under a page that isn't published.
  */
 async function hiddenFolder(context: MenusContext, definition: unknown, id: number | string | undefined, req: PayloadRequest): Promise<boolean> {
   const { payload } = req
@@ -61,16 +70,15 @@ async function hiddenFolder(context: MenusContext, definition: unknown, id: numb
   const locales = localization ? localization.localeCodes : [undefined]
   /** The languages in which the entry has the folder's name. */
   const named = ({ label }: MenuEntry) => locales.filter((locale) => !textIn(label, locale))
-  const entries = foldersIn(readDefinition(definition).items).filter((entry) => named(entry).length)
+  const entries = foldersIn(readDefinition(definition).items).filter(({ entry }) => named(entry).length)
   if (!entries.length) return false
-  const ids = entries.map(({ folder }) => folder!)
-  const [exist, readable] = [await folderNames(payload, tree, ids), await folderNames(payload, tree, ids, req)]
-  const hidden = entries.filter(({ folder }) => exist.get(String(folder)) && !readable.has(String(folder)))
+  const readable = await folderNames(payload, tree, entries.map(({ entry }) => entry.folder!), req)
+  const hidden = entries.filter(({ entry }) => !readable.has(String(entry.folder)))
   if (!hidden.length) return false
   const live = id === undefined ? undefined : await payload.findByID({ collection: context.slug as CollectionSlug, id, depth: 0, disableErrors: true, select: { definition: true, _status: true } as never, req, overrideAccess: true }) as { definition?: unknown; _status?: string } | null
   const before = live?._status === 'published' ? foldersIn(readDefinition(live.definition).items) : []
-  const target = ({ page }: MenuEntry) => (page ? refKey(page) : '')
-  return hidden.some((entry) => !before.some((one) => String(one.folder) === String(entry.folder) && target(one) === target(entry) && named(entry).every((locale) => named(one).includes(locale))))
+  return hidden.some(({ entry, under }) => !before.some((one) => String(one.entry.folder) === String(entry.folder) && target(one.entry) === target(entry)
+    && named(entry).every((locale) => named(one.entry).includes(locale)) && one.under.every((page) => under.includes(page))))
 }
 
 export function createCollection(context: MenusContext, { label, tab }: Labels): CollectionConfig {
@@ -98,8 +106,8 @@ export function createCollection(context: MenusContext, { label, tab }: Labels):
       validate: (value: unknown, { data }: { data: unknown }) => isDraft(data) || [...new Set(validateDefinition(value).slice(0, 5).map(({ text }) => text))].join(' ') || true,
     },
     // Which version the last save started from, and when. See `claimTurn`.
-    { name: 'turn', type: 'number', hidden: true, admin: { hidden: true } },
-    { name: 'turnAt', type: 'number', hidden: true, admin: { hidden: true } },
+    { name: 'turn', type: 'number', hidden: true, admin: { hidden: true }, access: serverOnly },
+    { name: 'turnAt', type: 'number', hidden: true, admin: { hidden: true }, access: serverOnly },
   ]
   const collection: CollectionConfig = {
     slug, labels: { singular: label('Menu'), plural: label('Menus') },
@@ -109,7 +117,7 @@ export function createCollection(context: MenusContext, { label, tab }: Labels):
     versions: { drafts: true, maxPerDoc: 50 },
     fields, endpoints: createEndpoints(context),
     hooks: {
-      beforeChange: [async ({ data, originalDoc, operation, overrideAccess, req }) => {
+      beforeChange: [async ({ data: { turn: _, turnAt: __, ...data }, originalDoc, operation, overrideAccess, req }) => {
         const id = originalDoc?.id as number | string | undefined
         // Reading it would leave entries out, and the next save would make that permanent.
         if (data.definition && losesEntries(data.definition)) throw refuse(slug, 'definition', TOO_LARGE, req)

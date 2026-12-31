@@ -14,7 +14,7 @@ export const NO_FOLDER = 'Choose a folder for this entry.'
 export const TOO_DEEP = 'This entry is too deep. A menu has up to three levels.'
 export const TOO_MANY = 'A menu can have up to 300 entries.'
 export const TOO_LARGE = 'A menu can have up to 300 entries, on up to three levels.'
-export const HIDDEN_FOLDER = 'This menu has a folder that you may not open. Remove it, or ask someone who may to publish the menu.'
+export const HIDDEN_FOLDER = 'This menu has a folder that was deleted or that you may not open. Remove it, give it a name of its own, or ask someone who may open it to publish the menu.'
 export const BROKEN = 'This menu can’t be read.'
 
 const count = (items: unknown): number => (Array.isArray(items) ? items.reduce<number>((sum, one) => sum + 1 + (isRecord(one) ? count(one.items) : 0), 0) : 0)

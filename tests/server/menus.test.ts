@@ -101,10 +101,17 @@ describe('the page tree', () => {
       expect(await publish(key('label'), { ...entry, page: to, label: 'Services' }, { ...entry, page: to }, token)).toBe(400)
       expect(await publish(key('language'), { ...entry, page: to, label: { en: 'Services', de: 'Angebot' } }, { ...entry, page: to, label: { en: 'Services' } }, token)).toBe(400)
       expect(await publish(key('empty'), entry, { ...entry, page: to }, token)).toBe(400)
+      const draft = await page('Plans', `plans-${index}`, { _status: 'draft' })
+      const under = (id: Id, ...items: object[]) => ({ id: 'p', type: 'page', page: ref(id), items })
+      expect(await publish(key('parent'), under(draft.id, { ...entry, page: to }), { ...entry, page: to }, token)).toBe(400)
+      expect(await publish(key('parents'), under(draft.id, { ...entry, page: to }), { ...under(start.id, { ...entry, page: to }) }, token)).toBe(400)
+      expect(await publish(key('deeper'), { ...entry, page: to }, under(start.id, { ...entry, page: to }), token)).toBe(200)
+      // It could get its id or its name later.
+      expect(await publish(key('later'), { id: 'l', type: 'link', label: 'L', url: '/' }, { ...entry, folder: 987654, page: to }, token)).toBe(400)
       expect(await publish(key('own'), { ...entry, page: to, label: 'Services' }, { ...entry, page: to, label: 'What we do' }, token)).toBe(200)
       expect(await publish(key('same'), { ...entry, page: to }, { ...entry, page: to, description: 'New' }, token)).toBe(200)
       expect((await request('POST', '/menus', { title: 'New', definition: { layout: 'bar', collapseAt: 768, items: [{ ...entry, page: to }] }, _status: 'published' }, token)).status).toBe(400)
-      for (const name of ['label', 'language', 'empty', 'own']) for (const locale of ['en', 'de']) expect(JSON.stringify(await getMenu(payload, key(name), { locale }))).not.toContain('Falcon')
+      for (const name of ['label', 'language', 'empty', 'own', 'parent', 'later']) for (const locale of ['en', 'de']) expect(JSON.stringify(await getMenu(payload, key(name), { locale }))).not.toContain('Falcon')
     }
   })
   it('isn’t needed', async () => {
@@ -190,6 +197,16 @@ describe('the builder’s side', () => {
     go()
     expect([first.status, second.status, (await late).status]).toEqual([200, 200, 409])
     expect((await request('GET', `/menus/${id}?draft=true`, undefined, tokens.editor)).body.title).toBe('Second')
+  })
+  it('keeps its notes about saves to itself', async () => {
+    const { request, tokens, menu } = site
+    const { id } = await menu('notes', [])
+    for (const query of ['', '?draft=true']) expect((await request('PATCH', `/menus/${id}${query}`, { title: 'x', turn: 9e15, turnAt: 9e15 }, tokens.editor)).status).toBe(200)
+    const made = await request('POST', '/menus', { title: 'Notes 2', turn: 9e15, turnAt: 9e15 }, tokens.editor)
+    for (const doc of [(await request('GET', `/menus/${id}?draft=true`, undefined, tokens.editor)).body, made.body.doc]) {
+      expect([doc.turn, doc.turnAt]).toEqual([undefined, undefined])
+      expect((await request('PATCH', `/menus/${doc.id}?draft=true&seen=${encodeURIComponent(doc.updatedAt)}`, { title: 'y' }, tokens.editor)).status).toBe(200)
+    }
   })
   it('goes on after a server stopped in the middle of a save', async () => {
     const { request, tokens, menu, payload } = site
