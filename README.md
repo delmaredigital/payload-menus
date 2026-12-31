@@ -106,6 +106,10 @@ pnpm typecheck
 
 For Payload 4, install `compat/payload-4` with `pnpm install --ignore-workspace` and run `pnpm test:payload-4`.
 
+## Thanks
+
+To [Lorin Muehlebach](https://github.com/LorinMuehlebach), whose [menu for payload-puck](https://github.com/delmaredigital/payload-puck/issues/97) showed us what a good one needs.
+
 ## License
 
 MIT
