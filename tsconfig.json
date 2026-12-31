@@ -1,0 +1,18 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "skipLibCheck": true,
+    "jsx": "react-jsx",
+    "isolatedModules": true,
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "types": ["node"],
+    "paths": { "@delmaredigital/payload-menus": ["./src/index.js"], "@delmaredigital/payload-menus/*": ["./src/*/index.js"] }
+  },
+  "include": ["src/**/*", "tests/**/*", "vitest.config.ts"]
+}

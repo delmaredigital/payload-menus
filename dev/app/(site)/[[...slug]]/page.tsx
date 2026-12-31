@@ -1,0 +1,19 @@
+import config from '@payload-config'
+import Link from 'next/link'
+import { getPayload } from 'payload'
+import { getMenu } from '@delmaredigital/payload-menus'
+import { Menu } from '@delmaredigital/payload-menus/next'
+
+/** Any address of the test site, with its menus. `?lang=de` shows them in German. */
+export default async function Page({ params, searchParams }: { params: Promise<{ slug?: string[] }>; searchParams: Promise<{ lang?: string }> }) {
+  const [{ slug }, { lang }] = [await params, await searchParams]
+  const payload = await getPayload({ config })
+  const [header, footer] = await Promise.all(['header', 'footer'].map((key) => getMenu(payload, key, { locale: lang })))
+  return (
+    <>
+      <header style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 24, padding: '18px 28px' }}><Link href="/" style={{ color: 'inherit', textDecoration: 'none', fontWeight: 700 }}>Clay &amp; Co</Link><Menu menu={header} label="Main" /></header>
+      <main style={{ flex: 1, padding: 28 }}><h1>/{slug?.join('/')}</h1></main>
+      <footer style={{ padding: 28, borderTop: '1px solid #8884' }}><Menu menu={footer} label="Footer" /></footer>
+    </>
+  )
+}

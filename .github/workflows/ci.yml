@@ -1,0 +1,110 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  # The publish workflow runs these same checks before it releases anything.
+  workflow_call:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Verify (Node ${{ matrix.node }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ['22', '24']
+    services:
+      postgres:
+        image: postgres:17
+        env: { POSTGRES_HOST_AUTH_METHOD: trust }
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ matrix.node }}
+          cache: 'pnpm'
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm exec vitest run tests/server
+        env: { POSTGRES_URL: 'postgres://postgres@127.0.0.1:5432' }
+      - run: pnpm build
+
+  mongodb:
+    name: MongoDB (Payload ${{ matrix.payload }}, ${{ matrix.server }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        payload: ['3', '4']
+        server: [standalone, replica set]
+        include:
+          - { server: standalone, url: 'mongodb://127.0.0.1:27017' }
+          - { server: replica set, url: 'mongodb://127.0.0.1:27018/?replicaSet=rs0' }
+    services:
+      mongodb:
+        image: mongo:8
+        ports: ['27017:27017']
+        options: --health-cmd "mongosh --quiet --eval 'db.hello()'" --health-interval 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: '24', cache: 'pnpm' }
+      # A service can't be started with arguments, and a server only has transactions as part of a replica set.
+      - if: matrix.server == 'replica set'
+        run: |
+          docker run -d --name replica -p 27018:27018 mongo:8 --replSet rs0 --port 27018 --bind_ip_all
+          for i in $(seq 30); do
+            docker exec replica mongosh --quiet --port 27018 --eval "rs.initiate({ _id: 'rs0', members: [{ _id: 0, host: '127.0.0.1:27018' }] })" && exit
+            sleep 1
+          done
+          exit 1
+      - run: pnpm install --frozen-lockfile
+      - if: matrix.payload == '4'
+        run: pnpm install --frozen-lockfile --ignore-workspace
+        working-directory: compat/payload-4
+      - run: pnpm exec vitest run tests/server --testTimeout=30000
+        env: { MONGODB_URL: '${{ matrix.url }}', PAYLOAD_MAJOR: '${{ matrix.payload }}', PAYLOAD_DISABLE_DEPENDENCY_CHECKER: 'true' }
+
+  # A release promises Payload 4 too, so this has to pass. compat/payload-4 has the
+  # exact versions: a new beta changes nothing here until someone updates it there.
+  payload-4:
+    name: Payload 4
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env: { POSTGRES_HOST_AUTH_METHOD: trust }
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          # Payload 4 needs Node 24.22.3 or later.
+          node-version: '24'
+          cache: 'pnpm'
+          cache-dependency-path: |
+            pnpm-lock.yaml
+            compat/payload-4/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm install --frozen-lockfile --ignore-workspace
+        working-directory: compat/payload-4
+      - run: pnpm typecheck:payload-4
+      - run: pnpm test:payload-4
+      - run: pnpm test:payload-4 tests/server
+        env: { POSTGRES_URL: 'postgres://postgres@127.0.0.1:5432' }

@@ -1,0 +1,128 @@
+import { Forbidden, type CollectionSlug, type Payload, type PayloadRequest, type Where } from 'payload'
+import { assemble, refKey, type Found, type FoundPage } from '../core/assemble.js'
+import { safeHref } from '../core/href.js'
+import { readDefinition } from '../core/read.js'
+import type { Menu, MenuEntry } from '../core/types.js'
+import type { HrefArgs, MenusContext } from './options.js'
+
+type Id = string | number
+type Doc = Record<string, unknown> & { id: Id }
+
+/** Who is asking. A visitor sees what is published, whoever sends the request. */
+export type Reader = 'visitor' | PayloadRequest
+
+interface PageTree { collections: string[]; folderSlug: string }
+/** The page tree of @delmaredigital/payload-page-tree, if the site has one. */
+export function pageTreeOf(payload: Payload): PageTree | undefined {
+  const { pageTree } = (payload.config.custom ?? {}) as { pageTree?: Partial<PageTree> }
+  return pageTree?.collections && payload.collections[pageTree.folderSlug as CollectionSlug] ? { collections: pageTree.collections, folderSlug: pageTree.folderSlug! } : undefined
+}
+
+/** Stored ids can be anything. Postgres fails on a word where it expects a number, and one bad entry would take the whole menu with it. */
+export function readableIds(payload: Payload, collection: string, ids: readonly Id[]): Id[] {
+  const type = payload.collections[collection as CollectionSlug]?.customIDType ?? payload.db.defaultIDType
+  const objects = payload.db.name === 'mongoose' && !payload.collections[collection as CollectionSlug]?.customIDType
+  return [...new Set(ids.flatMap((id): Id[] => {
+    if (type === 'number') { const number = typeof id === 'number' ? id : /^\d+$/.test(id) ? Number(id) : NaN; return Number.isSafeInteger(number) && number <= 2_147_483_647 ? [number] : [] }
+    const text = String(id)
+    return objects ? (/^[a-f0-9]{24}$/i.test(text) ? [text] : []) : payload.db.name === 'postgres' && (payload.db as { idType?: string }).idType === 'uuid' && !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(text) ? [] : [text]
+  }))]
+}
+
+/** `/` for the home page, and `/` with the slug for all others. In a page tree, the slug has the folders too. */
+export function defaultHref({ doc }: HrefArgs): string | undefined {
+  if (doc.isHomepage === true || doc.slug === 'home') return '/'
+  return typeof doc.slug === 'string' && doc.slug ? `/${doc.slug.replace(/^\/+/, '').split('/').map(encodeURIComponent).join('/')}` : undefined
+}
+
+const titleField = (context: MenusContext, payload: Payload, collection: string) => {
+  const field = context.collections[collection]?.title ?? payload.collections[collection as CollectionSlug]?.config.admin.useAsTitle
+  return field && field !== 'id' ? field : 'title'
+}
+
+/** Documents of one collection, as menus show them. */
+export async function findPages(context: MenusContext, payload: Payload, collection: string, where: Where, { locale, reader, more = [], limit = 0, sort }: { locale?: string; reader: Reader; more?: readonly string[]; limit?: number; sort?: string }): Promise<{ page: FoundPage; doc: Doc }[]> {
+  const config = payload.collections[collection as CollectionSlug]?.config
+  const linked = context.collections[collection]
+  if (!config || !linked) return []
+  const title = titleField(context, payload, collection)
+  const has = new Set(config.flattenedFields.map(({ name }) => name))
+  const fields = [title, 'slug', 'isHomepage', ...(linked.fields ?? []), ...more].filter((name) => has.has(name.split('.')[0]!))
+  const visitor = reader === 'visitor'
+  const drafts = Boolean(config.versions?.drafts)
+  try {
+    const { docs } = await payload.find({
+      collection: collection as CollectionSlug, where: visitor && drafts ? { and: [where, { _status: { equals: 'published' } }] } : where,
+      select: Object.fromEntries(fields.map((name) => [name, true])) as never, depth: 0, limit, pagination: false, ...(sort && { sort }), ...(locale && { locale: locale as never }),
+      // As a visitor, also for someone who is signed in: what a menu shows to one, it may show to all.
+      ...(visitor ? { overrideAccess: false, user: null } : { overrideAccess: false, user: reader.user, req: reader, draft: drafts }),
+    })
+    return (docs as unknown as Doc[]).map((doc) => {
+      const name = doc[title]
+      return { doc, page: { collection, id: doc.id, title: typeof name === 'string' ? name : '', href: safeHref((linked.href ?? defaultHref)({ doc, collection, locale })) } }
+    })
+  } catch (error) {
+    // They may not read this collection at all.
+    if (error instanceof Forbidden) return []
+    throw error
+  }
+}
+
+const walk = (items: readonly MenuEntry[], visit: (entry: MenuEntry) => void) => { for (const entry of items) { visit(entry); walk(entry.items ?? [], visit) } }
+
+/** Looks up everything a menu refers to, with one query for each collection. */
+export async function lookUp(context: MenusContext, payload: Payload, items: readonly MenuEntry[], options: { locale?: string; reader: Reader }): Promise<Found> {
+  const ids = new Map<string, Id[]>()
+  const folderIds: Id[] = []
+  walk(items, ({ page, folder }) => {
+    if (page && context.collections[page.collection]) ids.set(page.collection, [...(ids.get(page.collection) ?? []), page.id])
+    if (folder !== undefined) folderIds.push(folder)
+  })
+  const tree = pageTreeOf(payload)
+  const folders = tree ? readableIds(payload, tree.folderSlug, folderIds) : []
+  const pages: Record<string, FoundPage> = {}
+  const inside = new Map<string, FoundPage[]>(folders.map((id) => [String(id), []]))
+  const names = new Map<string, string>()
+
+  await Promise.all([
+    ...[...ids].map(async ([collection, list]) => {
+      const readable = readableIds(payload, collection, list)
+      if (readable.length) for (const { page } of await findPages(context, payload, collection, { id: { in: readable } }, options)) pages[refKey(page)] = page
+    }),
+    ...(folders.length ? [
+      (async () => {
+        const each = await Promise.all(tree!.collections.map((collection) => findPages(context, payload, collection, { folder: { in: folders } }, { ...options, more: ['folder', 'sortOrder'] })))
+        // The order of the page tree: by number, then by name.
+        for (const { page, doc } of each.flat().sort((a, b) => Number(a.doc.sortOrder ?? 0) - Number(b.doc.sortOrder ?? 0) || a.page.title.localeCompare(b.page.title))) {
+          const folder = doc.folder && typeof doc.folder === 'object' ? (doc.folder as Doc).id : doc.folder
+          inside.get(String(folder))?.push(page)
+        }
+      })(),
+      (async () => {
+        const collection = tree!.folderSlug as CollectionSlug
+        const visitor = options.reader === 'visitor'
+        const { docs } = await payload.find({
+          collection, where: { id: { in: folders } }, depth: 0, limit: 0, pagination: false,
+          // Visitors can't read folders. An editor put this one in the menu, and the name is all that is taken from it.
+          ...(visitor ? { overrideAccess: true } : { overrideAccess: false, user: (options.reader as PayloadRequest).user, req: options.reader as PayloadRequest }),
+        }).catch((error: unknown) => { if (error instanceof Forbidden) return { docs: [] }; throw error })
+        for (const doc of docs as unknown as Doc[]) names.set(String(doc.id), typeof doc.name === 'string' ? doc.name : '')
+      })(),
+    ] : []),
+  ])
+  // A folder without a name here is gone, and its pages with it.
+  return { pages, folders: Object.fromEntries([...names].map(([id, name]) => [id, { name, pages: inside.get(id) ?? [] }])) }
+}
+
+/** The site's own language, and the one asked for if the site has it. `all` would give names in every language at once. */
+export function languages({ config: { localization } }: Payload, asked?: string): { locale?: string; fallback?: string } {
+  if (!localization) return {}
+  const { defaultLocale, localeCodes } = localization
+  return { locale: asked && localeCodes.includes(asked) ? asked : defaultLocale, fallback: defaultLocale }
+}
+
+export async function resolveDefinition(context: MenusContext, payload: Payload, value: unknown, { key, locale: asked }: { key: string; locale?: string }): Promise<Menu> {
+  const definition = readDefinition(value)
+  const { locale, fallback } = languages(payload, asked)
+  return assemble(definition, await lookUp(context, payload, definition.items, { locale, reader: 'visitor' }), { key, locale, fallback })
+}
