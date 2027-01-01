@@ -32,10 +32,20 @@ export const menusPlugin = (options: MenusPluginOptions = {}): Plugin => (config
   const labels = labelsOf(config.i18n)
   const { pageTree } = (config.custom ?? {}) as { pageTree?: { folderSlug?: string } }
   const watched = new Set([slug, ...Object.keys(context.collections), ...(pageTree?.folderSlug ? [pageTree.folderSlug] : [])])
-  const collections = [...(config.collections ?? []), createCollection(context, labels)]
+  const told = new Set<string>()
+  const watch = (collection: CollectionConfig) => {
+    if (!options.onChange || !watched.has(collection.slug)) return collection
+    told.add(collection.slug)
+    return tellChanges(collection, options.onChange)
+  }
+  const collections = [...(config.collections ?? []), createCollection(context, labels)].map(watch)
+  // Payload 3 adds the folders after all plugins ran, and offers them here before it does.
+  const { folders } = config as { folders?: false | { collectionOverrides?: ((args: { collection: CollectionConfig }) => CollectionConfig | Promise<CollectionConfig>)[] } }
+  const lateFolders = folders && folders.collectionOverrides && options.onChange && !told.has(pageTree?.folderSlug ?? '')
   return {
     ...config, ...(labels.i18n && { i18n: labels.i18n }),
-    collections: options.onChange ? collections.map((collection) => (watched.has(collection.slug) ? tellChanges(collection, options.onChange!) : collection)) : collections,
+    collections,
+    ...(lateFolders && { folders: { ...folders, collectionOverrides: [...folders.collectionOverrides!, ({ collection }: { collection: CollectionConfig }) => watch(collection)] } }),
     custom: {
       ...config.custom, [MARK]: mark,
       ...(options.puckBlock !== false && { puckServerIntegrations: [...((config.custom?.puckServerIntegrations as unknown[] | undefined) ?? []), puckMenus(context, options.puckBlock ?? 'Menu')] }),
@@ -44,7 +54,7 @@ export const menusPlugin = (options: MenusPluginOptions = {}): Plugin => (config
       await config.onInit?.(payload)
       const missing = Object.keys(context.collections).filter((name) => !payload.collections[name as CollectionSlug])
       if (missing.length) payload.logger.warn({ msg: `[payload-menus] There is no collection ${missing.map((name) => `"${name}"`).join(', ')}. Name the collections that menus link to with the \`collections\` option.` })
-      const late = options.onChange && [...watched].filter((name) => payload.collections[name as CollectionSlug] && !collections.some((one) => one.slug === name))
+      const late = options.onChange && [...watched].filter((name) => payload.collections[name as CollectionSlug] && !told.has(name))
       if (late?.length) payload.logger.warn({ msg: `[payload-menus] \`onChange\` doesn’t hear about ${late.map((name) => `"${name}"`).join(', ')}. Add menusPlugin() after the plugin that adds it.` })
     },
   }

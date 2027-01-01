@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { getMenu } from '../../src/index.js'
+import { pageTreePlugin } from '@delmaredigital/payload-page-tree'
 import { createSite, type Id } from './fixture.js'
 
 type Site = Awaited<ReturnType<typeof createSite>>
@@ -272,6 +273,17 @@ describe('options', () => {
     expect(await count(() => create('payload-folders', { name: 'F' }))).toBe(1)
     expect(await count(() => create('posts', { name: 'P' }))).toBe(0)
     expect(await count(() => payload.delete({ collection: 'pages', id: made.id, overrideAccess: true } as never))).toBe(1)
+  })
+  it('hears about the folders of the real page tree', async () => {
+    const [onChange, warn] = [vi.fn(), vi.fn()]
+    const { payload, create } = await createSite({ onChange }, { before: [pageTreePlugin({ collections: ['pages'] })], config: { onInit: ({ logger }) => { logger.warn = warn } } })
+    const { id } = await create('payload-folders', { name: 'Services', pathSegment: 'services' })
+    expect(onChange).toHaveBeenCalledTimes(1)
+    await payload.update({ collection: 'payload-folders', id, data: { name: 'What we do' }, overrideAccess: true } as never)
+    expect(onChange).toHaveBeenCalledTimes(2)
+    await payload.delete({ collection: 'payload-folders', id, overrideAccess: true } as never)
+    expect(onChange).toHaveBeenCalledTimes(3)
+    expect(warn.mock.calls.filter(([entry]) => JSON.stringify(entry).includes('payload-menus'))).toEqual([])
   })
   it('lets a site rename, extend and protect the collection', async () => {
     const { payload, tokens, request } = await createSite({ slug: 'navigation', access: { manage: ({ req }) => req.user?.collection === 'customers' }, overrides: (collection) => ({ ...collection, fields: [...collection.fields, { name: 'note', type: 'text' }] }) })

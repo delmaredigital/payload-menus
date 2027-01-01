@@ -2,6 +2,12 @@
 
 Notable changes to `@delmaredigital/payload-menus`. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.1.1] - 2026-12-31
+
+### Fixed
+
+- **`onChange` hears about folders on Payload 3.** With payload-page-tree, renaming a folder left the old name in menus that your site keeps in a cache, until a page or menu changed. The server's log also asked to move `menusPlugin()`, which didn't help. Payload 4 wasn't affected.
+
 ## [0.1.0] - 2026-12-31
 
 The first release: a menu builder for the Payload admin, and the menus it makes.

@@ -40,7 +40,7 @@ const pageTree: Plugin = (config) => ({
 })
 
 export type Id = number | string
-export async function createSite(options: MenusPluginOptions = {}, { folders = false, config = {} }: { folders?: boolean; config?: Partial<Config> } = {}) {
+export async function createSite(options: MenusPluginOptions = {}, { folders = false, before = [], config = {} }: { folders?: boolean; before?: Plugin[]; config?: Partial<Config> } = {}) {
   const built = await buildConfig({
     secret: 'menus-test-secret', telemetry: false, typescript: { autoGenerate: false }, logger: { options: { level: 'silent' } },
     db: await database(), admin: { user: 'users' },
@@ -53,7 +53,7 @@ export async function createSite(options: MenusPluginOptions = {}, { folders = f
       { slug: 'secrets', access: { read: () => false }, fields: [{ name: 'title', type: 'text' }, { name: 'slug', type: 'text' }] },
     ],
     ...config,
-    plugins: [...(folders ? [pageTree] : []), menusPlugin(options), ...(config.plugins ?? [])],
+    plugins: [...(folders ? [pageTree] : []), ...before, menusPlugin(options), ...(config.plugins ?? [])],
   })
   const cacheKey = `menus-${++count}`
   const payload: Payload = await getPayload({ config: built, key: cacheKey })

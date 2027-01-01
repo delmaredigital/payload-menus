@@ -1,6 +1,6 @@
 {
   "name": "@delmaredigital/payload-menus",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Visual menu builder plugin for Payload CMS: menus that follow your pages, with a live preview, dropdowns, a phone menu and footer columns",
   "type": "module",
   "license": "MIT",
