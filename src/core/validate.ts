@@ -46,7 +46,7 @@ export function problemsIn({ items }: MenuDefinition): Problem[] {
     }
     if (type === 'page' && !entry.page) found.push({ id, text: NO_PAGE })
     if (type === 'folder' && entry.folder === undefined) found.push({ id, text: NO_FOLDER })
-    if (type === 'folder' && depth - 1 + heightOf(entry) > MAX_DEPTH) found.push({ id, text: TOO_DEEP })
+    if ((type === 'folder' || type === 'languages') && depth - 1 + heightOf(entry) > MAX_DEPTH) found.push({ id, text: TOO_DEEP })
     return [...found, ...(canHold(entry) ? entry.items ?? [] : []).flatMap((child) => look(child, depth + 1))]
   }
   return items.flatMap((entry) => look(entry, 1))

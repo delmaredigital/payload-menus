@@ -17,7 +17,7 @@ A visual menu builder plugin for [Payload CMS](https://payloadcms.com). Editors 
 - **Folders** of [payload-page-tree](https://github.com/delmaredigital/payload-page-tree) as entries that fill themselves
 - **A finished menu for visitors:** dropdowns, a phone menu, footer columns and sidebars, usable by keyboard and screen reader
 - **Your look:** colors follow the page, and CSS variables change the rest
-- **Several languages** for your visitors and for the builder
+- **Several languages** for your visitors and for the builder, with a language switch that links to the open page in each language it is published in
 - **A block for Puck**, and an API route for sites that don't use React
 
 ## Install

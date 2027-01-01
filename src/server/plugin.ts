@@ -1,5 +1,5 @@
 import type { Access, CollectionConfig, CollectionSlug, Payload, PayloadRequest, Plugin } from 'payload'
-import type { Menu } from '../core/types.js'
+import type { Menu, PageRef } from '../core/types.js'
 import { createCollection } from './collection.js'
 import { labelsOf } from './labels.js'
 import { findMenu } from './menu.js'
@@ -96,5 +96,12 @@ export function contextOf(payload: Payload): MenusContext {
  * ```tsx
  * <Menu menu={await getMenu(payload, 'main')} />
  * ```
+ *
+ * A language switch needs to know which page is open: pass it as `page`.
  */
-export const getMenu = (payload: Payload, key: string, { locale }: { /** One of your site's languages. Default: its own. */ locale?: string } = {}): Promise<Menu | null> => findMenu(contextOf(payload), payload, { key }, locale)
+export const getMenu = (payload: Payload, key: string, { locale, page }: {
+  /** One of your site's languages. Default: its own. */
+  locale?: string
+  /** The page the menu is shown on, such as `{ collection: 'pages', id: page.id }`. A language switch links to it in the other languages it is published in, and without it shows nothing. */
+  page?: PageRef
+} = {}): Promise<Menu | null> => findMenu(contextOf(payload), payload, { key }, locale, page)

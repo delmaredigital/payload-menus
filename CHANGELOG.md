@@ -2,6 +2,12 @@
 
 Notable changes to `@delmaredigital/payload-menus`. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Added
+
+- **A language switch.** A new kind of entry lists the languages the open page is published in, each linking to that page in it, under the name of the language visitors read in. With a status for each language (Payload 4, or `localizeStatus` in Payload 3), a language the page is a draft in stays out. On a page in only one language, and on a site with one, visitors don't see it. It needs to know which page is open: pass it to `getMenu(payload, key, { locale, page: { collection, id } })`. In a Puck page, payload-puck gives it. Your `href` has to put the language into the address, such as `/de/about`.
+
 ## [0.1.1] - 2026-12-31
 
 After updating, run `payload generate:importmap`: the list of menus has a new column.

@@ -58,7 +58,7 @@ function Anchor({ item, className, around, children }: { item: MenuItem; classNa
   if (!href) return <span className={`${className} pm__name`} data-entry={item.id} data-marked={mark}>{inside}</span>
   const outside = /^[a-z][a-z0-9+.-]*:|^\/\//i.test(href)
   const Tag = outside ? 'a' : Link
-  return <Tag href={href} className={className} data-entry={item.id} data-marked={mark} aria-current={path !== undefined && pathOf(href) === path ? 'page' : undefined} {...(item.newTab && { target: '_blank', rel: 'noopener noreferrer' })}>{inside}</Tag>
+  return <Tag href={href} className={className} data-entry={item.id} data-marked={mark} aria-current={path !== undefined && pathOf(href) === path ? 'page' : undefined} {...(item.lang && { hrefLang: item.lang, lang: item.lang })} {...(item.newTab && { target: '_blank', rel: 'noopener noreferrer' })}>{inside}</Tag>
 }
 const Text = ({ item }: { item: MenuItem }) => (item.description ? <span className="pm__text">{item.description}</span> : null)
 

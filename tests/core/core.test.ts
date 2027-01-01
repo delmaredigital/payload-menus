@@ -35,6 +35,16 @@ describe('assemble', () => {
   it('never links to a script, whatever is stored', () => {
     expect(show([{ id: 'l', type: 'link', label: 'Click', url: 'java\nscript:alert(1)' }])).toEqual([])
   })
+  it('switches the language of the open page, where there is a choice', () => {
+    const languages = [{ code: 'en', name: 'English', href: '/en/team' }, { code: 'de', name: 'Deutsch', href: '/de/team' }, { code: 'fr', name: 'Français' }]
+    const switches = (entry: Partial<MenuEntry>, locale: string, list: Found['languages'] = languages) => assemble(menu([{ id: 'l', type: 'languages', ...entry }]), { ...found, languages: list }, { key: 'main', locale, fallback: 'en' }).items
+    // The page isn't published in French, so French isn't there.
+    expect(switches({}, 'de')).toEqual([{ id: 'l', label: 'Deutsch', items: [{ id: 'l:en', label: 'English', href: '/en/team', lang: 'en' }, { id: 'l:de', label: 'Deutsch', href: '/de/team', lang: 'de' }] }])
+    expect(switches({ label: { en: 'Language' }, button: true }, 'en')[0]).toMatchObject({ label: 'Language', button: true })
+    expect(switches({ label: { en: 'Language' } }, 'de')[0]!.label).toBe('Deutsch')
+    // One language is no choice, and neither is a page nobody told it about.
+    expect([switches({}, 'en', languages.slice(1)), show([{ id: 'l', type: 'languages' }]), switches({}, 'en', [...languages.slice(0, 1), { code: 'x', name: 'Bad', href: 'javascript:alert(1)' }])]).toEqual([[], [], []])
+  })
 })
 
 describe('addresses', () => {
@@ -49,6 +59,10 @@ describe('addresses', () => {
 })
 
 describe('readDefinition', () => {
+  it('keeps a language switch, with nothing under it', () => {
+    expect(readDefinition(menu([{ id: 'l', type: 'languages', label: 'Lang', url: '/x', items: [{ id: 'x', type: 'link', label: 'X', url: '/x' }] } as MenuEntry])).items).toEqual([{ id: 'l', type: 'languages', label: 'Lang' }])
+    expect(validateDefinition(menu([{ id: 'h', type: 'heading', label: 'H', items: [{ id: 'g', type: 'heading', label: 'G', items: [{ id: 'l', type: 'languages' }] }] }])).map(({ id }) => id)).toEqual(['l'])
+  })
   it('makes a menu of anything', () => {
     for (const junk of [undefined, null, 'x', 7, [], {}, { items: 'x' }, { items: [null, 7, {}, { id: 'a' }, { id: 'a', type: 'nothing' }, { id: '<b>', type: 'link' }] }]) expect(readDefinition(junk)).toEqual({ layout: 'bar', collapseAt: 768, items: [] })
     expect(readDefinition({ layout: 'zigzag', collapseAt: -4, items: [] })).toEqual({ layout: 'bar', collapseAt: 768, items: [] })

@@ -1,8 +1,9 @@
 import { Forbidden, type CollectionSlug, type Payload, type PayloadRequest, type Where } from 'payload'
-import { assemble, refKey, type Found, type FoundPage } from '../core/assemble.js'
+import { assemble, refKey, type Found, type FoundLanguage, type FoundPage } from '../core/assemble.js'
 import { safeHref } from '../core/href.js'
 import { readDefinition } from '../core/read.js'
-import type { Menu, MenuEntry } from '../core/types.js'
+import { isRecord } from '../core/text.js'
+import type { Menu, MenuEntry, PageRef } from '../core/types.js'
 import type { HrefArgs, MenusContext } from './options.js'
 
 type Id = string | number
@@ -86,14 +87,48 @@ export async function folderNames(payload: Payload, { folderSlug }: PageTree, id
 
 const walk = (items: readonly MenuEntry[], visit: (entry: MenuEntry) => void) => { for (const entry of items) { visit(entry); walk(entry.items ?? [], visit) } }
 
+/** What a language is called in itself: Payload's label in that language, or the name the browser and Node know for it. */
+function nameIn(code: string, label: unknown): string {
+  const given = isRecord(label) ? label[code] ?? label[code.split(/[-_]/)[0]!] : label
+  if (typeof given === 'string' && given.trim() && given !== code) return given.trim()
+  try {
+    const name = new Intl.DisplayNames([code], { type: 'language' }).of(code)
+    if (name && name !== code) return name.charAt(0).toLocaleUpperCase(code) + name.slice(1)
+  } catch {
+    // Not a code Intl knows.
+  }
+  return code.toUpperCase()
+}
+
+/** The site's languages, each named in itself. Empty on a site with one. */
+export function siteLanguages({ config: { localization } }: Payload): { code: string; name: string }[] {
+  if (!localization || localization.locales.length < 2) return []
+  return localization.locales.map((locale) => (typeof locale === 'string' ? { code: locale, name: nameIn(locale, undefined) } : { code: locale.code, name: nameIn(locale.code, locale.label) }))
+}
+
+/** The open page in each of the site's languages, where visitors can read it there. */
+export async function languagesOf(context: MenusContext, payload: Payload, page: PageRef | undefined, reader: Reader): Promise<FoundLanguage[]> {
+  const all = siteLanguages(payload)
+  const [id] = page && context.collections[page.collection] ? readableIds(payload, page.collection, [page.id]) : []
+  if (!all.length || id === undefined) return []
+  // With a status for each language (Payload 4, or `localizeStatus` in Payload 3), a page can be published in one and a draft in another.
+  return Promise.all(all.map(async ({ code, name }) => {
+    const [found] = await findPages(context, payload, page!.collection, { id: { equals: id } }, { locale: code, reader, limit: 1 })
+    return { code, name, ...(found?.page.href && { href: found.page.href }) }
+  }))
+}
+
 /** Looks up everything a menu refers to, with one query for each collection. */
-export async function lookUp(context: MenusContext, payload: Payload, items: readonly MenuEntry[], options: { locale?: string; reader: Reader }): Promise<Found> {
+export async function lookUp(context: MenusContext, payload: Payload, items: readonly MenuEntry[], options: { locale?: string; reader: Reader; /** The page the menu is on, for a language switch. */ page?: PageRef }): Promise<Found> {
   const ids = new Map<string, Id[]>()
   const folderIds: Id[] = []
-  walk(items, ({ page, folder }) => {
+  let switches = false
+  walk(items, ({ page, folder, type }) => {
     if (page && context.collections[page.collection]) ids.set(page.collection, [...(ids.get(page.collection) ?? []), page.id])
     if (folder !== undefined) folderIds.push(folder)
+    if (type === 'languages') switches = true
   })
+  const languages = switches ? languagesOf(context, payload, options.page, options.reader) : undefined
   const tree = pageTreeOf(payload)
   const folders = tree ? readableIds(payload, tree.folderSlug, folderIds) : []
   const pages: Record<string, FoundPage> = {}
@@ -118,7 +153,7 @@ export async function lookUp(context: MenusContext, payload: Payload, items: rea
     ] : []),
   ])
   // A folder without a name here is gone, and its pages with it.
-  return { pages, folders: Object.fromEntries([...names].map(([id, name]) => [id, { name, pages: inside.get(id) ?? [] }])) }
+  return { pages, folders: Object.fromEntries([...names].map(([id, name]) => [id, { name, pages: inside.get(id) ?? [] }])), ...(languages && { languages: await languages }) }
 }
 
 /** The site's own language, and the one asked for if the site has it. `all` would give names in every language at once. */
@@ -128,8 +163,8 @@ export function languages({ config: { localization } }: Payload, asked?: string)
   return { locale: asked && localeCodes.includes(asked) ? asked : defaultLocale, fallback: defaultLocale }
 }
 
-export async function resolveDefinition(context: MenusContext, payload: Payload, value: unknown, { key, locale: asked }: { key: string; locale?: string }): Promise<Menu> {
+export async function resolveDefinition(context: MenusContext, payload: Payload, value: unknown, { key, locale: asked, page }: { key: string; locale?: string; page?: PageRef }): Promise<Menu> {
   const definition = readDefinition(value)
   const { locale, fallback } = languages(payload, asked)
-  return assemble(definition, await lookUp(context, payload, definition.items, { locale, reader: 'visitor' }), { key, locale, fallback })
+  return assemble(definition, await lookUp(context, payload, definition.items, { locale, reader: 'visitor', page }), { key, locale, fallback })
 }

@@ -6,13 +6,13 @@ export const MAX_DEPTH = 3
 export const MAX_ENTRIES = 300
 export const COLLAPSE_AT = 768
 export const LAYOUTS: readonly Layout[] = ['bar', 'columns', 'list']
-const TYPES: readonly EntryType[] = ['page', 'folder', 'link', 'heading']
+const TYPES: readonly EntryType[] = ['page', 'folder', 'link', 'heading', 'languages']
 
 export const newDefinition = (): MenuDefinition => ({ layout: 'bar', collapseAt: COLLAPSE_AT, items: [] })
-/** What is in a folder comes from the page tree, so nothing can be put there by hand. */
-export const canHold = ({ type }: Pick<MenuEntry, 'type'>) => type !== 'folder'
+/** What is in a folder comes from the page tree, and the languages from the site, so nothing can be put there by hand. */
+export const canHold = ({ type }: Pick<MenuEntry, 'type'>) => type !== 'folder' && type !== 'languages'
 /** How many levels an entry takes, with what is under it. */
-export const heightOf = (entry: MenuEntry): number => 1 + (entry.type === 'folder' ? 1 : Math.max(0, ...(entry.items ?? []).map(heightOf)))
+export const heightOf = (entry: MenuEntry): number => 1 + (entry.type === 'folder' || entry.type === 'languages' ? 1 : Math.max(0, ...(entry.items ?? []).map(heightOf)))
 
 const isId = (value: unknown): value is string | number => (typeof value === 'string' && value !== '' && value.length <= 200) || (typeof value === 'number' && Number.isFinite(value))
 function readText(value: unknown): LocalizedText | undefined {
