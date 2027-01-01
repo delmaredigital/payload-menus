@@ -1,17 +1,17 @@
 import type { CollectionSlug, Endpoint, PayloadHandler, PayloadRequest, Where } from 'payload'
-import { own, refKey, showable, type FoundPage } from '../core/assemble.js'
+import { own, refKey, showable, type FoundLanguage, type FoundPage } from '../core/assemble.js'
 import { readDefinition } from '../core/read.js'
 import { isRecord } from '../core/text.js'
 import { readJson, reply } from './http.js'
 import type { MenusContext } from './options.js'
 import { findMenu } from './menu.js'
 import { lookAtPlaces } from './places.js'
-import { findPages, languages, lookUp, pageTreeOf } from './resolve.js'
+import { findPages, languages, lookUp, pageTreeOf, siteLanguages } from './resolve.js'
 
 /** What the builder says about a page: visitors can open it, only the team can, or nobody. */
 export interface PageState extends FoundPage { state: 'live' | 'draft' | 'gone' }
-/** What the entries of a menu refer to. A folder that isn't here is gone. */
-export interface Looked { pages: Record<string, PageState>; folders: Record<string, { name: string; pages: readonly FoundPage[] }> }
+/** What the entries of a menu refer to. A folder that isn't here is gone. The languages are the site's, for the preview of a language switch. */
+export interface Looked { pages: Record<string, PageState>; folders: Record<string, { name: string; pages: readonly FoundPage[] }>; languages?: FoundLanguage[] }
 export interface Offered { pages: PageState[]; more: boolean }
 export interface FolderChoice { id: string | number; name: string; path: string; pages: number }
 
@@ -51,7 +51,9 @@ export function createEndpoints(context: MenusContext): Omit<Endpoint, 'root'>[]
         note(definition.items)
         // The names are those this person may read, and the pages those that visitors see.
         const folders = Object.fromEntries(Object.entries(team!.folders).map(([id, { name }]) => [id, { name, pages: own(live!.folders, id)?.pages ?? [] }]))
-        return reply(req, { pages, folders } satisfies Looked)
+        // The builder has no open page, so the preview links each language to nowhere.
+        const switches = siteLanguages(req.payload).map(({ code, name }): FoundLanguage => ({ code, name, href: '#' }))
+        return reply(req, { pages, folders, ...(switches.length && { languages: switches }) } satisfies Looked)
       }),
     },
     {

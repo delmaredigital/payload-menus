@@ -88,7 +88,7 @@ function Head({ title, onClose }: { title: string; onClose: () => void }) {
 }
 const toggled = <T,>(map: ReadonlyMap<string, T>, key: string, value: T): Map<string, T> => { const next = new Map(map); if (!next.delete(key)) next.set(key, value); return next }
 
-type Kind = 'pages' | 'folders' | 'link' | 'heading'
+type Kind = 'pages' | 'folders' | 'link' | 'heading' | 'languages'
 export function Adding({ parent }: { parent?: string }) {
   const t = useT()
   const editor = useEditor()
@@ -101,7 +101,9 @@ export function Adding({ parent }: { parent?: string }) {
     const added = entries.map((entry): MenuEntry => ({ ...entry, id: ops.newId() }))
     if (edit((items) => ops.insert(items, added, { parent, index: parent === undefined ? items.length : ops.find(items, parent)?.entry.items?.length ?? 0 }))) select(added[0]!.id)
   }
-  const kinds = [{ value: 'pages', label: t('Pages') }, ...(!above || above.depth < 2 ? [{ value: 'folders', label: t('Folder') }] : []), { value: 'link', label: t('Link') }, ...(!above || above.depth < 2 ? [{ value: 'heading', label: t('Heading') }] : [])]
+  const room = !above || above.depth < 2
+  // Only on a site with several languages: the builder edits one of them.
+  const kinds = [{ value: 'pages', label: t('Pages') }, ...(room ? [{ value: 'folders', label: t('Folder') }] : []), { value: 'link', label: t('Link') }, ...(room ? [{ value: 'heading', label: t('Heading') }] : []), ...(room && locale !== undefined ? [{ value: 'languages', label: t('Languages') }] : [])]
   return (
     <div className="pmb-picker">
       <Head title={above ? t('Add under “{name}”', { name: nameOf(above.entry, editor, t) }) : t('Add entries')} onClose={() => startTask(undefined)} />
@@ -110,6 +112,12 @@ export function Adding({ parent }: { parent?: string }) {
       {kind === 'folders' && <Folders chosen={folders} onPick={(folder) => setFolders((now) => toggled(now, String(folder.id), folder))} />}
       {kind === 'link' && <LinkForm onAdd={(label, url) => add([{ type: 'link', label: withText(undefined, label, locale, fallback), url: withText(undefined, url, locale, fallback) }])} />}
       {kind === 'heading' && <HeadingForm onAdd={(label) => add([{ type: 'heading', label: withText(undefined, label, locale, fallback) }])} />}
+      {kind === 'languages' && (
+        <div className="pmb-stack">
+          <p className="pmb-hint">{t('Lists the languages the open page is published in, each linking to that page. Pages in only one language don’t show it.')}</p>
+          <div><button type="button" className="pmb-button pmb-button--main" onClick={() => add([{ type: 'languages' }])}>{t('Add language switch')}</button></div>
+        </div>
+      )}
       {(kind === 'pages' || kind === 'folders') && (
         <div className="pmb-picker__foot">
           {kind === 'pages'

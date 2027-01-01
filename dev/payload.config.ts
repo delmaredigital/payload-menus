@@ -31,7 +31,8 @@ export default buildConfig({
   plugins: [
     pageTreePlugin({ collections: ['pages'] }),
     menusPlugin({
-      collections: { pages: true, posts: { href: ({ doc }) => `/blog/${doc.slug}` } },
+      // German under /de, English without a prefix.
+      collections: { pages: { href: ({ doc, locale }) => `${locale === 'de' ? '/de' : ''}${doc.slug === 'home' ? '' : `/${String(doc.slug)}`}` || '/' }, posts: { href: ({ doc }) => `/blog/${doc.slug}` } },
       menus: [{ key: 'header', title: 'Header' }, { key: 'footer', title: 'Footer', layout: 'columns' }, { key: 'sidebar', title: 'Sidebar', layout: 'list' }],
     }),
   ],

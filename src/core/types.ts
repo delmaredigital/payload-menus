@@ -4,15 +4,17 @@ export type LocalizedText = string | Record<string, string>
 /** A document in one of the collections the plugin links to. */
 export interface PageRef { collection: string; id: string | number }
 
-export type EntryType = 'page' | 'folder' | 'link' | 'heading'
+export type EntryType = 'page' | 'folder' | 'link' | 'heading' | 'languages'
 export interface MenuEntry {
   id: string
   /**
    * `page` links to a document and takes its name, `folder` lists the pages of a
    * page-tree folder, `link` goes to any address, and `heading` has only a name.
+   * `languages` lists the languages the open page is published in, each linking
+   * to it in that language.
    */
   type: EntryType
-  /** Without one, visitors see the name of the page or folder. */
+  /** Without one, visitors see the name of the page or folder, or of the language they read in. */
   label?: LocalizedText
   /** A second line, shown where there is room: in dropdowns, columns and on phones. */
   description?: LocalizedText
@@ -47,6 +49,8 @@ export interface MenuItem {
   /** Without one, it is a heading. */
   href?: string
   description?: string
+  /** Of a link to the open page in another language: that language, such as `de`. */
+  lang?: string
   newTab?: true
   button?: true
   showOn?: 'phone' | 'larger'

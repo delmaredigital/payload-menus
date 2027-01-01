@@ -92,7 +92,7 @@ export function Builder(props: BuilderProps) {
   const known = looked.found
   const settled = looked.for === asked
   const remember = useCallback((pages: Looked['pages']) => setLooked((before) => ({ ...before, found: { ...before.found, pages: { ...before.found.pages, ...pages } } })), [])
-  const menu = useMemo(() => assemble(definition, { pages: Object.fromEntries(Object.entries(known.pages).filter(([, { state }]) => state === 'live')), folders: known.folders }, { key: draft.key, locale, fallback: defaultLocale }), [definition, known, draft.key, locale, defaultLocale])
+  const menu = useMemo(() => assemble(definition, { pages: Object.fromEntries(Object.entries(known.pages).filter(([, { state }]) => state === 'live')), folders: known.folders, ...(known.languages && { languages: known.languages }) }, { key: draft.key, locale, fallback: defaultLocale }), [definition, known, draft.key, locale, defaultLocale])
   const shown = useMemo(() => new Set(idsIn(menu.items)), [menu])
 
   /* Saving */

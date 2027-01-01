@@ -49,7 +49,7 @@ export function ownName({ type, page, folder }: MenuEntry, { known }: Knows): st
 }
 export function nameOf(entry: MenuEntry, knows: Knows, t: Translate): string {
   const name = ownName(entry, knows)
-  return (name ? textIn(entry.label, knows.locale) || name : anyText(entry.label, knows.locale, knows.fallback)) || t('Untitled')
+  return (name ? textIn(entry.label, knows.locale) || name : anyText(entry.label, knows.locale, knows.fallback)) || (entry.type === 'languages' ? t('Language switch') : t('Untitled'))
 }
 
 /** Why visitors don't see an entry, in a word for the outline and in a sentence for its settings. */
@@ -60,6 +60,7 @@ export function whyHidden(entry: MenuEntry, { known, settled, shown }: Pick<Edit
     if (!entry.label) return { mark: t('No name'), text: t('Visitors see this entry once it has a name.') }
   }
   if (type === 'heading' && !entry.label) return { mark: t('No name'), text: t('Visitors see this entry once it has a name.') }
+  if (type === 'languages' && settled && (known.languages?.length ?? 0) < 2) return { mark: t('One language'), text: t('This site has only one language, so visitors don’t see a language switch.') }
   if (type === 'page') {
     const state = page && own(known.pages, refKey(page))?.state
     if (state === 'draft') return { mark: t('Not published'), text: items?.length ? t('This page isn’t published. Visitors don’t see this entry or what is under it.') : t('This page isn’t published. Visitors see this entry as soon as it is.') }

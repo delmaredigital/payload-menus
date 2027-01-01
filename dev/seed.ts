@@ -41,6 +41,7 @@ export async function seed(payload: Payload) {
     { id: 'visit', type: 'page', page: p(visit) },
     { id: 'insta', type: 'link', label: 'Instagram', url: 'https://example.com', newTab: true },
     { id: 'book', type: 'page', page: p(book), button: true },
+    { id: 'languages', type: 'languages' },
   ] })
   await menu('Footer', 'footer', { layout: 'columns', collapseAt: 768, items: [
     { id: 'f1', type: 'folder', folder: workshops },

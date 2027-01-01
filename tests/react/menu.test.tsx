@@ -31,6 +31,12 @@ describe('Menu', () => {
     for (const href of ['/services', '/services/design', '/team', '/jobs', 'https://example.com']) expect(html).toContain(`href="${href}"`)
     expect(html).toContain('target="_blank" rel="noopener noreferrer"')
   })
+  it('names the language of each link to the page in another language', () => {
+    const languages: MenuData = { key: 'main', layout: 'bar', collapseAt: 768, items: [{ id: 'l', label: 'English', items: [{ id: 'l:en', label: 'English', href: '/team', lang: 'en' }, { id: 'l:de', label: 'Deutsch', href: '/de/team', lang: 'de' }] }] }
+    const html = renderToString(<Menu menu={languages} current="/de/team" />)
+    expect(html).toContain('href="/de/team" class="pm__link" data-entry="l:de" aria-current="page" hrefLang="de" lang="de"')
+    expect(html).toContain('hrefLang="en" lang="en"')
+  })
   it('shows nothing without a menu', () => {
     const { container } = render(<><Menu menu={null} /><Menu menu={{ ...menu, items: [] }} /></>)
     expect(container.innerHTML).toBe('')

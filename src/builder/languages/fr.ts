@@ -193,4 +193,11 @@ export const fr: Texts = {
   'Nothing was changed, because a menu has up to three levels.': 'Rien n’a été modifié, car un menu a jusqu’à trois niveaux.',
   'A menu can have up to 300 entries, on up to three levels.': 'Un menu peut avoir jusqu’à 300 entrées, sur trois niveaux au plus.',
   'This menu has a folder that was deleted or that you may not open. Remove it, give it a name of its own, or ask someone who may open it to publish the menu.': 'Ce menu contient un dossier supprimé ou que vous ne pouvez pas ouvrir. Retirez-le, donnez-lui un nom propre, ou demandez à une personne qui y a accès de publier le menu.',
+  'Language switch': 'Sélecteur de langue',
+  Languages: 'Langues',
+  'Add language switch': 'Ajouter un sélecteur de langue',
+  'Lists the languages the open page is published in, each linking to that page. Pages in only one language don’t show it.': 'Affiche les langues dans lesquelles la page ouverte est publiée, chacune avec un lien vers cette page. Les pages dans une seule langue ne l’affichent pas.',
+  'Leave it empty to show the language visitors read in.': 'Laissez vide pour afficher la langue dans laquelle lisent les visiteurs.',
+  'One language': 'Une langue',
+  'This site has only one language, so visitors don’t see a language switch.': 'Ce site n’a qu’une langue, les visiteurs ne voient donc pas de sélecteur de langue.',
 }

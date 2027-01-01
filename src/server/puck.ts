@@ -9,7 +9,7 @@ import { pageTreeOf } from './resolve.js'
 interface PuckMenus {
   name: string
   blocks: string[]
-  resolve(data: object, context: { payload: Payload; locale?: string; dependsOn?(...collections: string[]): void }): Promise<object>
+  resolve(data: object, context: { payload: Payload; locale?: string; page?: { collection: string; id: string | number }; dependsOn?(...collections: string[]): void }): Promise<object>
 }
 const idOf = (props: Record<string, unknown>) => { const id = isRecord(props.menu) ? props.menu.id : props.menu; return typeof id === 'string' || typeof id === 'number' ? id : undefined }
 
@@ -17,12 +17,12 @@ const idOf = (props: Record<string, unknown>) => { const id = isRecord(props.men
 export const puckMenus = (context: MenusContext, block: string): PuckMenus => ({
   name: 'payload-menus',
   blocks: [block],
-  async resolve(data, { payload, locale, dependsOn }) {
+  async resolve(data, { payload, locale, page, dependsOn }) {
     const tree = pageTreeOf(payload)
     dependsOn?.(context.slug, ...Object.keys(context.collections), ...(tree ? [tree.folderSlug] : []))
     const menus = new Map<string, Promise<Menu | null>>()
     const isMenu = (value: Record<string, unknown>): value is { type: string; props: Record<string, unknown> } => value.type === block && isRecord(value.props)
-    const find = (id: string | number) => { const key = String(id); if (!menus.has(key) && menus.size < 20) menus.set(key, findMenu(context, payload, { id }, locale)); return menus.get(key) ?? null }
+    const find = (id: string | number) => { const key = String(id); if (!menus.has(key) && menus.size < 20) menus.set(key, findMenu(context, payload, { id }, locale, page)); return menus.get(key) ?? null }
     const fill = async (value: unknown, depth: number): Promise<unknown> => {
       // Page data is written by editors and can be anything.
       if (depth > 60) return value

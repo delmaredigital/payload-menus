@@ -217,6 +217,22 @@ describe('Builder', () => {
     await user.type(name, 'Laden')
     await waitFor(() => expect(last(save)[2]!.label).toEqual({ en: 'Shop', de: 'Laden' }), { timeout: 3000 })
   })
+  it('adds a language switch on a site with several languages, and says when visitors can’t see one', async () => {
+    const locales = { locales: [{ code: 'en', label: 'English' }, { code: 'de', label: 'Deutsch' }], defaultLocale: 'en' }
+    const { save } = await open({ ...locales, look: async () => ({ ...known, languages: [{ code: 'en', name: 'English', href: '#' }, { code: 'de', name: 'Deutsch', href: '#' }] }) }, [])
+    await user.click(button('Languages'))
+    await user.click(button('Add language switch'))
+    expect(names()).toEqual(['Language switch'])
+    expect((screen.getByRole('textbox', { name: 'Name' }) as HTMLInputElement).placeholder).toBe('English')
+    await waitFor(() => expect(last(save)).toMatchObject([{ type: 'languages' }]), { timeout: 3000 })
+    cleanup()
+    // One language: nothing to add, and one that is there already is marked.
+    await open({}, [])
+    expect(screen.queryByRole('button', { name: 'Languages' })).toBeNull()
+    cleanup()
+    await open({}, [{ id: 'l', type: 'languages' }])
+    expect(nav().getByRole('button', { name: 'Language switch One language' })).toBeTruthy()
+  })
   it('keeps the last known pages when they can’t be looked up, and says so', async () => {
     await open({ look: async () => undefined })
     expect(screen.getByText(/couldn’t be looked up/)).toBeTruthy()

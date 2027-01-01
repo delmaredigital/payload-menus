@@ -9,7 +9,7 @@ import * as ops from './ops.js'
 import { mark, useT } from './translate.js'
 import { Check, IconButton, SelectRow, TextRow } from './ui.js'
 
-const KINDS = { page: mark('Page'), folder: mark('Folder'), link: mark('Link'), heading: mark('Heading') }
+const KINDS = { page: mark('Page'), folder: mark('Folder'), link: mark('Link'), heading: mark('Heading'), languages: mark('Language switch') }
 
 /** The settings of the selected entry. */
 export function Inspector({ found, onRemove }: { found: ops.Found; onRemove: () => void }) {
@@ -23,7 +23,7 @@ export function Inspector({ found, onRemove }: { found: ops.Found; onRemove: () 
   const [label, description, url] = [text('label'), text('description'), text('url')]
   const page = entry.page && own(known.pages, refKey(entry.page))
   const folder = type === 'folder' ? own(known.folders, String(entry.folder)) : undefined
-  const itsName = ownName(entry, editor)
+  const itsName = ownName(entry, editor) || (type === 'languages' ? known.languages?.find(({ code }) => code === (locale ?? fallback))?.name ?? '' : '')
   const hidden = whyHidden(entry, editor, t)
   const steps = (['up', 'down', 'out', 'in'] as const).map((way) => ({ way, can: Boolean(ops.placeFor(definition.items, id, way)) }))
   const names = { up: t('Move up'), down: t('Move down'), out: t('Move out, one level up'), in: t('Move under the entry above') }
@@ -56,8 +56,9 @@ export function Inspector({ found, onRemove }: { found: ops.Found; onRemove: () 
             {!readOnly && <button type="button" className="pmb-link" onClick={() => startTask({ kind: 'folder', id })}>{t('Change the folder')}</button>}
           </div>
         )}
+        {type === 'languages' && <p className="pmb-hint">{t('Lists the languages the open page is published in, each linking to that page. Pages in only one language don’t show it.')}</p>}
         {type === 'link' && <TextRow label={t('Address')} value={url.value} dir="ltr" placeholder={url.value ? undefined : url.hint} onChange={url.write} onLeave={() => { const full = completeURL(url.value); if (full !== url.value) url.write(full) }} error={badAddress ? t(BAD_ADDRESS) : undefined} hint={t('Such as https://example.com, /shop or #team.')} />}
-        <TextRow label={t('Name')} value={label.value} placeholder={itsName || label.hint} onChange={label.write} hint={type === 'page' ? t('Leave it empty to follow the name of the page.') : type === 'folder' ? t('Leave it empty to follow the name of the folder.') : undefined} />
+        <TextRow label={t('Name')} value={label.value} placeholder={itsName || label.hint} onChange={label.write} hint={type === 'page' ? t('Leave it empty to follow the name of the page.') : type === 'folder' ? t('Leave it empty to follow the name of the folder.') : type === 'languages' ? t('Leave it empty to show the language visitors read in.') : undefined} />
         <TextRow label={t('Description')} value={description.value} placeholder={description.hint} onChange={description.write} hint={depth === 1 && definition.layout === 'bar' ? t('Optional. At the top level, only the phone menu shows it.') : t('Optional. A smaller line under the name.')} />
         {type === 'folder' && (
           <div className="pmb-target">
