@@ -8,11 +8,15 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type Componen
 import { Builder, type SaveResult } from '../builder/Builder.js'
 import { builderStyles } from '../builder/styles.js'
 import { Language, useT, type Texts } from '../builder/translate.js'
+import { Waiting } from '../builder/ui.js'
 import type { Draft } from '../builder/useDraft.js'
+import { elsewhere, usePlaces } from '../builder/WhereItShows.js'
 import { toKey } from '../core/key.js'
+import { PLACE_BUSY, PLACE_FORBIDDEN } from '../core/validate.js'
 import { newDefinition, readDefinition } from '../core/read.js'
 import type { FolderChoice, Looked, Offered } from '../server/endpoints.js'
-import type { BuilderSettings, ExpectedMenu } from '../server/options.js'
+import type { BuilderSettings } from '../server/options.js'
+import type { Places } from '../server/places.js'
 import { createRequest, type Request, type Result } from './request.js'
 import { useTitle } from './useTitle.js'
 
@@ -25,6 +29,8 @@ function AdminLanguage({ children }: { children: ReactNode }) {
 }
 const labelIn = (label: unknown, language: string, otherwise: string): string => (typeof label === 'string' ? label : typeof label === 'object' && label !== null ? (label as Record<string, string>)[language] ?? (label as Record<string, string>).en ?? otherwise : otherwise)
 
+const ABOUT_PLACE: ReadonlySet<string> = new Set([PLACE_BUSY, PLACE_FORBIDDEN])
+
 /** The builder, as the edit view of the menus collection. */
 export const MenuBuilder = () => <AdminLanguage><BuilderTab /></AdminLanguage>
 function BuilderTab() {
@@ -34,7 +40,10 @@ function BuilderTab() {
   const drawer = useDocumentDrawerContext()
   const router = useRouter()
   const slug = collectionSlug!
-  const settings = ((getEntityConfig({ collectionSlug: slug }) as ClientCollectionConfig | null)?.admin?.custom?.payloadMenus ?? {}) as BuilderSettings
+  const given = (getEntityConfig({ collectionSlug: slug }) as ClientCollectionConfig | null)?.admin?.custom?.payloadMenus as BuilderSettings | undefined
+  // payload-puck may be added before or after this plugin, so only the finished config tells.
+  const hasPuck = Boolean((config.admin?.custom as { puck?: unknown } | undefined)?.puck)
+  const settings = useMemo<BuilderSettings>(() => ({ ...given, block: given?.block === true && hasPuck }), [given, hasPuck])
   const { serverURL, routes } = config
   const request = useMemo(() => createRequest(formatAdminURL({ apiRoute: routes.api, path: `/${slug}`, serverURL })), [routes.api, slug, serverURL])
   const [created, setCreated] = useState<MenuDoc>()
@@ -62,23 +71,31 @@ function Start({ slug, request, settings, onCreated }: { slug: string; request: 
   const [name, setName] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const [keys, setKeys] = useState<ReadonlySet<string>>()
-  useEffect(() => {
-    if (!settings.menus?.length) return
-    let here = true
-    void request<{ docs: MenuDoc[] }>('?draft=true&depth=0&limit=200&select[key]=true').then((result) => { if (here && result.ok) setKeys(new Set(result.data.docs.map(({ key }) => key ?? ''))) })
-    return () => { here = false }
-  }, [request, settings.menus])
-  const missing = keys ? settings.menus?.filter(({ key }) => !keys.has(toKey(key))) ?? [] : []
-  const create = async (title: string, { key, layout }: Partial<ExpectedMenu> = {}) => {
+  const menus = settings.menus ?? []
+  /** The key of a place, `''` for none, and undefined as long as nobody has chosen. */
+  const [place, setPlace] = useState<string | undefined>(menus.length ? undefined : '')
+  const look = useCallback(async () => { const result = await request<Places>('/places'); return result.ok ? result.data : undefined }, [request])
+  const [places] = usePlaces(look, settings)
+  const create = async () => {
     setBusy(true)
     setError('')
-    const result = await request<{ doc: MenuDoc }>('?draft=true&depth=0', 'POST', { title, ...(key && { key }), definition: { ...newDefinition(), ...(layout && { layout }) }, _status: 'draft' })
+    const layout = menus.find(({ key }) => toKey(key) === place)?.layout
+    const result = await request<{ doc: MenuDoc }>('?draft=true&depth=0', 'POST', { title: name.trim(), ...(place && { key: place }), definition: { ...newDefinition(), ...(layout && { layout }) }, _status: 'draft' })
     if (result.ok) return onCreated(result.data.doc)
     setError(result.status === 403 ? t('You may not create menus. Ask whoever manages this site.') : t('The menu couldn’t be created. Try again.'))
     setBusy(false)
   }
-  const send = (event: FormEvent) => { event.preventDefault(); if (name.trim()) void create(name.trim()); else setError(t('Give the menu a name first. Only your team sees it.')) }
+  const [tried, setTried] = useState(false)
+  const [noName, noPlace] = [tried && !name.trim(), tried && place === undefined]
+  const send = (event: FormEvent) => { event.preventDefault(); setTried(true); if (name.trim() && place !== undefined) void create() }
+  const choices = [
+    ...menus.map((menu) => {
+      const key = toKey(menu.key)
+      const holder = places && Object.hasOwn(places.places, key) ? places.places[key] : undefined
+      return { key, name: t(menu.title), closed: holder?.free === false, detail: !holder ? undefined : !holder.free ? t('Another menu is there, and you may not change that one.') : t('“{name}” is there now. Yours replaces it when you publish.', { name: holder.title || t('Untitled menu') }) }
+    }),
+    { key: '', name: t(elsewhere(settings)), closed: false, detail: undefined },
+  ]
   return (
     <>
       <SetStepNav nav={[{ label: t('Menus'), url: `/collections/${slug}` }, { label: t('New menu') }]} />
@@ -88,18 +105,26 @@ function Start({ slug, request, settings, onCreated }: { slug: string; request: 
         <form className="pmb-stack" onSubmit={send}>
           <div>
             <label className="pmb-label" htmlFor={id}>{t('Name')}</label>
-            <input id={id} className="pmb-input" value={name} autoFocus aria-describedby={`${id}-hint`} aria-invalid={error && !name.trim() ? true : undefined} onChange={(event) => setName(event.target.value)} />
-            <p id={`${id}-hint`} className="pmb-hint">{t('Only your team sees it.')}</p>
+            <input id={id} className="pmb-input" value={name} autoFocus aria-describedby={`${id}-hint`} aria-invalid={noName || undefined} onChange={(event) => setName(event.target.value)} />
+            <p id={`${id}-hint`} role={noName ? 'alert' : undefined} className={noName ? 'pmb-problem' : 'pmb-hint'}>{noName ? t('Give the menu a name first. Only your team sees it.') : t('Only your team sees it.')}</p>
+          </div>
+          {menus.length > 0 && (
+            <fieldset className="pmb-fieldset" aria-describedby={noPlace ? `${id}-place` : undefined}>
+              <legend className="pmb-label">{t('Where it shows')}</legend>
+              {places === undefined ? <Waiting rows={choices.length} /> : choices.map((one) => (
+                <label key={one.key} className="pmb-choice" data-closed={one.closed || undefined}>
+                  <input type="radio" name={`${id}-place`} checked={place === one.key} disabled={one.closed} onChange={() => setPlace(one.key)} />
+                  <span className="pmb-choice__text"><span className="pmb-choice__name">{one.name}</span>{one.detail && <span className="pmb-choice__detail">{one.detail}</span>}</span>
+                </label>
+              ))}
+              {noPlace && <p id={`${id}-place`} role="alert" className="pmb-problem">{t('Choose where it shows. You can change it later.')}</p>}
+            </fieldset>
+          )}
+          <div>
+            <button type="submit" className="pmb-button pmb-button--main" disabled={busy}>{t('Create menu')}</button>
             {error && <p role="alert" className="pmb-problem">{error}</p>}
           </div>
-          <div><button type="submit" className="pmb-button pmb-button--main" disabled={busy}>{t('Create menu')}</button></div>
         </form>
-        {missing.length > 0 && (
-          <section>
-            <h3>{t('Your site has a place for these')}</h3>
-            <ul>{missing.map(({ title, ...menu }) => <li key={menu.key}><button type="button" className="pmb-choice" disabled={busy} onClick={() => void create(t(title), menu)}><span className="pmb-choice__text"><span className="pmb-choice__name">{t(title)}</span></span></button></li>)}</ul>
-          </section>
-        )}
       </div></div>
     </>
   )
@@ -120,7 +145,7 @@ function Edit({ doc, slug, request, settings, readOnly, published, canDelete, op
 
   const send = useCallback(async (body: object, query: string): Promise<SaveResult> => {
     const result = await request<{ doc: MenuDoc }>(`/${id}?depth=0&${query}&seen=${encodeURIComponent(updatedAt.current)}`, 'PATCH', body)
-    if (!result.ok) return { ok: false, conflict: result.status === 409, taken: result.refused?.key !== undefined, message: result.refused?.definition, offline: result.status === undefined }
+    if (!result.ok) return { ok: false, conflict: result.status === 409, taken: result.refused?.key !== undefined && !ABOUT_PLACE.has(result.refused.key), message: result.refused?.definition ?? (ABOUT_PLACE.has(result.refused?.key ?? '') ? result.refused!.key : undefined), offline: result.status === undefined }
     updatedAt.current = result.data.doc.updatedAt
     onSaved(result.data.doc)
     return { ok: true }
@@ -131,6 +156,7 @@ function Edit({ doc, slug, request, settings, readOnly, published, canDelete, op
   const dataOf = <T,>(result: Result<T>) => (result.ok ? result.data : undefined)
   const look = useCallback(async (definition: Draft['definition'], locale?: string) => dataOf(await request<Looked>('/look', 'POST', { definition, locale })), [request])
   const search = useCallback(async (text: string, locale?: string) => dataOf(await request<Offered>(`/pages?${new URLSearchParams({ q: text, ...(locale && { locale }) })}`)), [request])
+  const lookAtPlaces = useCallback(async () => dataOf(await request<Places>('/places')), [request])
   const loadFolders = useCallback(async () => dataOf(await request<{ folders: FolderChoice[] | null }>('/folders'))?.folders, [request])
 
   const duplicate = async () => {
@@ -150,8 +176,8 @@ function Edit({ doc, slug, request, settings, readOnly, published, canDelete, op
       <SetStepNav nav={[{ label: t('Menus'), url: `/collections/${slug}` }, { label: doc.title || t('Untitled menu') }]} />
       {problem && <p role="alert" style={{ padding: '0 24px 12px', color: 'var(--theme-error-600, var(--color-text-danger))' }}>{problem}</p>}
       <Builder
-        initial={initial} published={published} changed={doc._status !== 'published'} readOnly={readOnly} settings={settings} collections={collections} locales={locales} defaultLocale={(localization && localization.defaultLocale) || undefined} adminLocale={adminLocale}
-        save={save} publish={publish} unpublish={unpublish} look={look} search={search} loadFolders={loadFolders} onTitle={onTitle} onDuplicate={duplicate} onDelete={canDelete ? () => void remove() : undefined}
+        id={id} initial={initial} published={published} changed={doc._status !== 'published'} readOnly={readOnly} settings={settings} collections={collections} locales={locales} defaultLocale={(localization && localization.defaultLocale) || undefined} adminLocale={adminLocale}
+        save={save} publish={publish} unpublish={unpublish} look={look} lookAtPlaces={lookAtPlaces} search={search} loadFolders={loadFolders} onTitle={onTitle} onDuplicate={duplicate} onDelete={canDelete ? () => void remove() : undefined}
       />
     </>
   )

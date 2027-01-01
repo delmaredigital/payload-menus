@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { assemble, refKey } from '../core/assemble.js'
-import { toKey } from '../core/key.js'
 import type { Layout, MenuEntry, MenuItem } from '../core/types.js'
 import { problemsIn } from '../core/validate.js'
 import type { Looked } from '../server/endpoints.js'
@@ -13,13 +12,16 @@ import { Adding, Choosing } from './Picker.js'
 import { Preview } from './Preview.js'
 import { builderStyles } from './styles.js'
 import { mark, useT } from './translate.js'
-import { Confirm, IconButton, Menu, NumberRow, Select, TextRow, isNarrow } from './ui.js'
+import { Confirm, IconButton, Menu, NumberRow, Select, isNarrow } from './ui.js'
 import { useAutosave, useDraft, type Draft } from './useDraft.js'
+import { usePlaces, WhereItShows, type LookAtPlaces } from './WhereItShows.js'
 
-export type SaveResult = { ok: true } | { ok: false; conflict?: boolean; /** The key is in use by another menu. */ taken?: boolean; /** What is wrong with the entries, in English. */ message?: string; /** Nobody answered. */ offline?: boolean }
+export type SaveResult = { ok: true } | { ok: false; conflict?: boolean; /** The key is in use by another menu. */ taken?: boolean; /** What is wrong with the entries or the place, in English. */ message?: string; /** Nobody answered. */ offline?: boolean }
 
 export interface BuilderProps extends Pick<Editor, 'loadFolders' | 'collections'> {
   search: (text: string, locale: string | undefined) => ReturnType<Editor['search']>
+  /** Of the menu. */
+  id?: string | number
   initial: Draft
   /** Whether visitors can see a version of this menu, and whether there are changes they can't see yet. */
   published: boolean
@@ -29,6 +31,7 @@ export interface BuilderProps extends Pick<Editor, 'loadFolders' | 'collections'
   unpublish?: () => Promise<SaveResult>
   /** Asks what the entries refer to. Undefined when that can't be known right now. */
   look: (definition: Draft['definition'], locale: string | undefined) => Promise<Looked | undefined>
+  lookAtPlaces?: LookAtPlaces
   /** Runs once everything is saved, because it copies what is stored. */
   onDuplicate?: () => void | Promise<void>
   onDelete?: () => void
@@ -157,6 +160,7 @@ export function Builder(props: BuilderProps) {
   }, [undo, redo])
 
   const failed = (result: SaveResult & { ok: false }) => (result.taken ? t('Another menu already has this key. Choose another one in the menu settings.')  : result.message ? t(result.message) : result.offline ? t('That didn’t work, because the server couldn’t be reached. Try again.') : t('That didn’t work, because the server refused it. Reload the page, or ask your developer to look at the server’s log.'))
+  const [places, lookAgain] = usePlaces(props.lookAtPlaces, settings)
   const onPublish = async () => {
     const issues = [...(draft.title.trim() ? [] : [{ text: t('Give the menu a name first. Only your team sees it.') }]), ...problemsIn(definition).map(({ id, text }) => ({ id, text: t(text) }))]
     setProblems(issues)
@@ -172,6 +176,7 @@ export function Builder(props: BuilderProps) {
         return result
       })
       if (!result) return
+      lookAgain()
       if (result.ok) {
         setStatus({ published: true, changed: last.current !== draft })
         setNotice({ text: status.published ? t('Your changes are live.') : t('Your menu is live.') })
@@ -225,13 +230,13 @@ export function Builder(props: BuilderProps) {
               <fieldset className="pmb-fieldset" disabled={readOnly}>
                 <div className="pmb-panel__head"><h2>{t('Menu settings')}</h2></div>
                 <div className="pmb-stack">
+                  <WhereItShows id={props.id} title={draft.title} draftKey={draft.key} settings={settings} places={places} published={published} onChange={(key) => change({ key })} />
                   <div role="group" aria-label={t('Layout')}>
                     <span className="pmb-label">{t('Layout')}</span>
                     <div className="pmb-layouts">{LAYOUT_CHOICES.map(({ value, label, art }) => <button key={value} type="button" aria-pressed={definition.layout === value} onClick={() => change((draft) => ({ definition: { ...draft.definition, layout: value } }))}><svg viewBox="0 0 40 28" aria-hidden="true"><path d={art} /></svg>{t(label)}</button>)}</div>
                     <p className="pmb-hint">{t(LAYOUT_CHOICES.find(({ value }) => value === definition.layout)!.hint)}</p>
                   </div>
                   {definition.layout === 'bar' && <NumberRow label={t('Menu button on screens under (pixels)')} min={0} max={4000} value={definition.collapseAt} hint={t('Visitors with a narrower screen get a button that opens the menu. 768 is about the width of a tablet.')} onChange={(width) => { if (width >= 0 && width <= 4000) change((draft) => ({ definition: { ...draft.definition, collapseAt: Math.round(width) } }), 'collapseAt') }} />}
-                  <TextRow label={t('Key')} value={draft.key} onChange={(key) => change({ key }, 'key')} onLeave={() => { const key = toKey(draft.key) || toKey(draft.title) || 'menu'; if (key !== draft.key) change({ key }, 'key') }} hint={published ? t('Your site’s code finds the menu by this name. If you change it, the menu disappears from the site until the code is changed too.') : t('Your site’s code finds the menu by this name.')} dir="ltr" />
                 </div>
               </fieldset>
             )}
@@ -241,7 +246,7 @@ export function Builder(props: BuilderProps) {
           <Confirm title={t('Take this menu offline?')} action={t('Take it offline')} onClose={() => setAsking(undefined)} onConfirm={async () => {
             const result = await autosave.exclusive(unpublish!)
             if (!result) return
-            if (result.ok) { setStatus({ published: false, changed: true }); setNotice({ text: t('The menu is offline. You can publish it again.') }) } else setProblems([{ text: failed(result) }])
+            if (result.ok) { lookAgain(); setStatus({ published: false, changed: true }); setNotice({ text: t('The menu is offline. You can publish it again.') }) } else setProblems([{ text: failed(result) }])
           }}>{t('It disappears from every page that shows it. Nothing is deleted, and you can publish it again.')}</Confirm>
         )}
         {asking === 'delete' && <Confirm title={t('Delete this menu?')} action={t('Delete')} onClose={() => setAsking(undefined)} onConfirm={props.onDelete!}>{published ? t('It disappears from every page that shows it. This can’t be undone. The pages in it stay.') : t('This can’t be undone. The pages in it stay.')}</Confirm>}

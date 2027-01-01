@@ -5,6 +5,7 @@ import { isRecord } from '../core/text.js'
 import { readJson, reply } from './http.js'
 import type { MenusContext } from './options.js'
 import { findMenu } from './menu.js'
+import { lookAtPlaces } from './places.js'
 import { findPages, languages, lookUp, pageTreeOf } from './resolve.js'
 
 /** What the builder says about a page: visitors can open it, only the team can, or nobody. */
@@ -72,6 +73,7 @@ export function createEndpoints(context: MenusContext): Omit<Endpoint, 'root'>[]
         return reply(req, { pages: each.flatMap(({ pages }) => pages), more: each.some(({ more }) => more) } satisfies Offered)
       }),
     },
+    { path: '/places', method: 'get', handler: forTeam(async (req) => reply(req, await lookAtPlaces(context, req))) },
     {
       path: '/folders', method: 'get', handler: forTeam(async (req) => {
         const { payload } = req

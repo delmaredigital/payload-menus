@@ -4,6 +4,7 @@ import { createCollection } from './collection.js'
 import { labelsOf } from './labels.js'
 import { findMenu } from './menu.js'
 import type { LinkedCollection, MenusContext, MenusPluginOptions } from './options.js'
+import { placesOf } from './places.js'
 import { puckMenus } from './puck.js'
 
 const MARK = '@delmaredigital/payload-menus'
@@ -26,7 +27,7 @@ const linked = (given: NonNullable<MenusPluginOptions['collections']>): Record<s
 export const menusPlugin = (options: MenusPluginOptions = {}): Plugin => (config) => {
   const slug = options.slug ?? 'menus'
   if (config.collections?.some((collection) => collection.slug === slug)) throw new Error(`[payload-menus] There is already a collection called "${slug}". Choose another name with the \`slug\` option.`)
-  const context: MenusContext = { slug, options, collections: linked(options.collections ?? ['pages']), manage: options.access?.manage ?? isAdminUser }
+  const context: MenusContext = { slug, options, collections: linked(options.collections ?? ['pages']), manage: options.access?.manage ?? isAdminUser, places: placesOf(options.menus) }
   const mark = {}
   contexts.set(mark, context)
   const labels = labelsOf(config.i18n)

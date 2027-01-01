@@ -8,18 +8,11 @@ import { HIDDEN_FOLDER, losesEntries, TOO_LARGE, validateDefinition } from '../c
 import { createEndpoints } from './endpoints.js'
 import type { Labels } from './labels.js'
 import type { BuilderSettings, MenusContext } from './options.js'
+import { finishMove, holderOf, liveRow, mayTake, ownKey, planMove } from './places.js'
 import { folderNames, pageTreeOf } from './resolve.js'
 
 const ADMIN = '@delmaredigital/payload-menus/admin'
-const FIELDS = new Set(['title', 'key', 'definition', 'turn', 'turnAt', 'id', 'createdAt', 'updatedAt', '_status', 'deletedAt'])
-
-/** The first of `main`, `main-2`, `main-3` … that no menu has yet. */
-async function freeKey(slug: string, wanted: string, req: PayloadRequest): Promise<string> {
-  // All of them count, also those this person may not see: the database doesn't take a key twice.
-  const { docs } = await req.payload.find({ collection: slug as CollectionSlug, where: { key: { like: wanted } }, select: { key: true } as never, depth: 0, limit: 0, pagination: false, trash: true, req, overrideAccess: true })
-  const taken = new Set((docs as unknown as { key?: string }[]).map(({ key }) => key))
-  for (let number = 1; ; number++) { const key = number === 1 ? wanted : `${wanted}-${number}`; if (!taken.has(key)) return key }
-}
+const FIELDS = new Set(['title', 'key', 'definition', 'turn', 'turnAt', 'place', 'id', 'createdAt', 'updatedAt', '_status', 'deletedAt'])
 
 /** Whoever could write these could keep everyone else from saving. */
 const serverOnly = { create: () => false, update: () => false }
@@ -81,9 +74,39 @@ async function hiddenFolder(context: MenusContext, definition: unknown, id: numb
     && named(entry).every((locale) => named(one.entry).includes(locale)) && one.under.every((page) => under.includes(page))))
 }
 
+/**
+ * The key to save a menu with. One that another menu has is refused, unless it is a
+ * place: then this menu gets it once it is published, and until then only its draft
+ * says so.
+ */
+async function keyToSave(context: MenusContext, { data, originalDoc, operation, overrideAccess, req }: { data: Record<string, unknown>; originalDoc?: Record<string, unknown>; operation: 'create' | 'update'; overrideAccess?: boolean; req: PayloadRequest }): Promise<{ key?: string }> {
+  const id = originalDoc?.id as number | string | undefined
+  const key = (data.key ?? originalDoc?.key) as string | undefined
+  const holder = key ? await holderOf(context, key, id, req) : null
+  if (!key || !holder) return {}
+  const publishes = data._status === 'published'
+  const takes = context.places.has(key)
+  if (takes && publishes && !overrideAccess) await mayTake(context, holder.id, req)
+  if (operation === 'create') {
+    const own = await ownKey(context, String(data.title ?? ''), req)
+    if (takes) planMove(req, own, { place: key, live: publishes })
+    return { key: own }
+  }
+  if (!publishes) {
+    // Going offline writes the newest draft to the menu itself, which must not take a key from another one.
+    if (req.context.payloadMenusDraft !== true) return { key: (await liveRow(context, id!, req))?.key }
+    if (takes || key === originalDoc?.key) return {}
+  }
+  // The database only refuses this once the menu is published. By then, nobody remembers changing the key.
+  if (!takes) throw refuse(context.slug, 'key', 'Another menu already has this key.', req)
+  const own = (await liveRow(context, id!, req))!.key!
+  planMove(req, own, { place: key, live: true })
+  return { key: own }
+}
+
 export function createCollection(context: MenusContext, { label, tab }: Labels): CollectionConfig {
   const { slug, options, manage } = context
-  const settings: BuilderSettings = { collections: Object.keys(context.collections), ...(options.menus && { menus: options.menus }), ...(options.preview && { preview: options.preview }) }
+  const settings: BuilderSettings = { collections: Object.keys(context.collections), ...(options.menus && { menus: options.menus }), block: options.puckBlock !== false, ...(options.preview && { preview: options.preview }) }
   const fields: Field[] = [
     { name: 'title', label: label('Name'), type: 'text', required: true, validate: (value: unknown, { data }: { data: unknown }) => isDraft(data) || (typeof value === 'string' && value.trim() !== '') || 'Give the menu a name first.' },
     {
@@ -93,7 +116,8 @@ export function createCollection(context: MenusContext, { label, tab }: Labels):
       hooks: {
         beforeValidate: [async ({ value, data, operation, req }) => {
           const key = toKey(typeof value === 'string' ? value : '')
-          if (operation === 'create') return freeKey(slug, key || toKey(String(data?.title ?? '')) || 'menu', req)
+          // A place stays for `beforeChange`, which knows whether another menu is there.
+          if (operation === 'create') return context.places.has(key) ? key : ownKey(context, key || String(data?.title ?? ''), req)
           return typeof value === 'string' ? key || undefined : value
         }],
         // A copy gets a key of its own.
@@ -105,27 +129,28 @@ export function createCollection(context: MenusContext, { label, tab }: Labels):
       // Payload skips this for drafts, so half a menu can be saved but not published.
       validate: (value: unknown, { data }: { data: unknown }) => isDraft(data) || [...new Set(validateDefinition(value).slice(0, 5).map(({ text }) => text))].join(' ') || true,
     },
+    // Only a column of the list.
+    ...(context.places.size ? [{ name: 'place', label: label('Where it shows'), type: 'ui' as const, admin: { components: { Cell: '@delmaredigital/payload-menus/rsc#PlaceCell' } } }] : []),
     // Which version the last save started from, and when. See `claimTurn`.
     { name: 'turn', type: 'number', hidden: true, admin: { hidden: true }, access: serverOnly },
     { name: 'turnAt', type: 'number', hidden: true, admin: { hidden: true }, access: serverOnly },
   ]
   const collection: CollectionConfig = {
     slug, labels: { singular: label('Menu'), plural: label('Menus') },
-    admin: { useAsTitle: 'title', defaultColumns: ['title', 'key', '_status', 'updatedAt'], custom: { payloadMenus: settings } },
+    admin: { useAsTitle: 'title', defaultColumns: ['title', context.places.size ? 'place' : 'key', '_status', 'updatedAt'], custom: { payloadMenus: settings } },
     access: { create: manage, read: manage, readVersions: manage, update: manage, delete: manage },
     // The builder saves by itself, so there are many.
     versions: { drafts: true, maxPerDoc: 50 },
     fields, endpoints: createEndpoints(context),
     hooks: {
+      beforeOperation: [({ args, operation, req }) => { if (['update', 'updateByID', 'restoreVersion'].includes(operation)) req.context.payloadMenusDraft = (args as { draft?: boolean }).draft === true; return args }],
+      afterChange: [async ({ doc, req }) => { const key = await finishMove(context, doc.id as string | number, req); return key !== undefined && 'key' in doc ? { ...doc, key } : doc }],
       beforeChange: [async ({ data: { turn: _, turnAt: __, ...data }, originalDoc, operation, overrideAccess, req }) => {
         const id = originalDoc?.id as number | string | undefined
         // Reading it would leave entries out, and the next save would make that permanent.
         if (data.definition && losesEntries(data.definition)) throw refuse(slug, 'definition', TOO_LARGE, req)
-        // The database only refuses this once the menu is published. By then, nobody remembers changing the key.
-        if (operation === 'update' && typeof data.key === 'string' && data.key !== originalDoc?.key) {
-          const { totalDocs } = await req.payload.count({ collection: slug as CollectionSlug, where: { and: [{ key: { equals: data.key } }, { id: { not_equals: id } }] }, trash: true, req, overrideAccess: true })
-          if (totalDocs) throw refuse(slug, 'key', 'Another menu already has this key.', req)
-        }
+        // Payload 4 also asks only whether it could be saved.
+        if (operation === 'create' || operation === 'update') data = { ...data, ...await keyToSave(context, { data, originalDoc, operation, overrideAccess, req }) }
         if (data._status === 'published' && req.user && !overrideAccess && await hiddenFolder(context, data.definition ?? originalDoc?.definition, id, req)) throw refuse(slug, 'definition', HIDDEN_FOLDER, req)
         // The builder says which version it started from, so two people can't undo each other's work unseen.
         const seen = req.query?.seen

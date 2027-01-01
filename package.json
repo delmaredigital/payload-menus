@@ -25,6 +25,10 @@
       "types": "./dist/admin/index.d.ts",
       "default": "./dist/admin/index.js"
     },
+    "./rsc": {
+      "types": "./dist/rsc/index.d.ts",
+      "default": "./dist/rsc/index.js"
+    },
     "./puck": {
       "types": "./dist/puck/index.d.ts",
       "default": "./dist/puck/index.js"

@@ -33,7 +33,7 @@ export interface MenusPluginOptions {
    * `{ pages: true, posts: { href: ({ doc }) => `/blog/${doc.slug}` } }`. Default: `['pages']`.
    */
   collections?: readonly string[] | Readonly<Record<string, LinkedCollection | true>>
-  /** The menus your site's code shows. Whoever creates a menu can choose one of them, with the right key and layout. */
+  /** The places where your site's code shows a menu, such as the header. Editors choose which menu is in each, and there is only one in each. */
   menus?: readonly ExpectedMenu[]
   access?: {
     /** Who may see and change menus in the admin. Default: everyone who can sign in to it. */
@@ -64,6 +64,8 @@ export interface BuilderSettings {
   /** The collections that menus link to, in the order of the picker. */
   collections?: readonly string[]
   menus?: readonly ExpectedMenu[]
+  /** Whether pages can have a Menu block, as far as the plugin knows. */
+  block?: boolean
   preview?: MenusPluginOptions['preview']
 }
 
@@ -72,4 +74,6 @@ export interface MenusContext {
   collections: Readonly<Record<string, LinkedCollection>>
   options: MenusPluginOptions
   manage: Access
+  /** The keys of `options.menus`. */
+  places: ReadonlySet<string>
 }

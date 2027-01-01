@@ -15,6 +15,8 @@ export const TOO_DEEP = 'This entry is too deep. A menu has up to three levels.'
 export const TOO_MANY = 'A menu can have up to 300 entries.'
 export const TOO_LARGE = 'A menu can have up to 300 entries, on up to three levels.'
 export const HIDDEN_FOLDER = 'This menu has a folder that was deleted or that you may not open. Remove it, give it a name of its own, or ask someone who may open it to publish the menu.'
+export const PLACE_FORBIDDEN = 'Another menu has this place, and you may not change that one. Choose another place in the menu settings.'
+export const PLACE_BUSY = 'Another menu just got this place. Publish again to replace it.'
 export const BROKEN = 'This menu can’t be read.'
 
 const count = (items: unknown): number => (Array.isArray(items) ? items.reduce<number>((sum, one) => sum + 1 + (isRecord(one) ? count(one.items) : 0), 0) : 0)

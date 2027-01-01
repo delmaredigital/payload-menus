@@ -4,6 +4,18 @@ Notable changes to `@delmaredigital/payload-menus`. The format follows [Keep a C
 
 ## [0.1.1] - 2026-12-31
 
+After updating, run `payload generate:importmap`: the list of menus has a new column.
+
+### Added
+
+- **Where it shows.** Each menu now has a setting for its place on the site, such as the header or footer, when you create it and at any time after. There is one menu in each place. Choosing a place that is taken replaces the other menu once you publish, and the builder says so before. The other menu is kept. The list of menus shows the place of each one.
+
+### Changed
+
+- **Only the setting puts a menu in a place.** Before, a menu got the key `header` when someone named it “Header”. Now its name alone doesn't do that.
+- **Publishing a menu with the key of a place replaces the one that is there,** through the API too. Before, a new menu got another key, such as `header-2`, and a change was refused. It takes the right to change both menus. Keys that aren't in the `menus` option work as before.
+- The key only shows for menus without a place.
+
 ### Fixed
 
 - **`onChange` hears about folders on Payload 3.** With payload-page-tree, renaming a folder left the old name in menus that your site keeps in a cache, until a page or menu changed. The server's log also asked to move `menusPlugin()`, which didn't help. Payload 4 wasn't affected.

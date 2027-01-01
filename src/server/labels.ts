@@ -4,7 +4,7 @@ import { de } from '../builder/languages/de.js'
 import { es } from '../builder/languages/es.js'
 import { fr } from '../builder/languages/fr.js'
 
-const DICTIONARIES: Readonly<Record<string, Texts>> = { de, es, fr }
+export const DICTIONARIES: Readonly<Record<string, Texts>> = { de, es, fr }
 
 export interface Labels {
   /** A label in each language of the admin panel, or a plain text where English is the only one. */

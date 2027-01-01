@@ -150,11 +150,62 @@ describe('Builder', () => {
     const results: SaveResult[] = [{ ok: false, taken: true }, { ok: false, offline: true }, { ok: false, conflict: true }]
     await open({ save: async () => results.shift()! })
     await user.type(screen.getByRole('textbox', { name: 'Key' }), '2')
+    await user.tab()
     await screen.findByText(/Not saved\. Another menu already has this key\./, {}, { timeout: 3000 })
     await user.click(button('Try again'))
     await screen.findByText(/Not saved\. The server couldn’t be reached\./)
     await user.click(button('Try again'))
     await screen.findByText(/Someone else changed this menu/)
+  })
+  describe('where it shows', () => {
+    const settings = { menus: [{ key: 'header', title: 'Header' }, { key: 'footer', title: 'Footer' }], block: true }
+    const where = () => screen.getByRole('combobox', { name: 'Where it shows' }) as HTMLSelectElement
+    const holder = { id: 9, title: 'Old one', free: true, published: true }
+    it('says which menu it replaces, and hides the key of a place', async () => {
+      const { save, publish } = await open({ id: 1, settings, lookAtPlaces: async () => ({ keys: ['main', 'header'], places: { header: holder } }) })
+      expect([...where().options].map(({ text }) => text)).toEqual(['Header', 'Footer', 'Only where you add it (Menu block or code)'])
+      expect(where().value).toBe('')
+      await user.selectOptions(where(), 'header')
+      screen.getByText('Replaces “Old one” when you publish. “Old one” is kept, and then only shows where you add it.')
+      expect(screen.queryByRole('textbox', { name: 'Key' })).toBeNull()
+      await waitFor(() => expect(save.mock.lastCall![0].key).toBe('header'), { timeout: 3000 })
+      await user.selectOptions(where(), '')
+      expect((screen.getByRole('textbox', { name: 'Key' }) as HTMLInputElement).value).toBe('main')
+      await user.selectOptions(where(), 'footer')
+      expect(screen.queryByText(/Replaces/)).toBeNull()
+      await user.click(button('Publish'))
+      await waitFor(() => expect(publish.mock.lastCall![0].key).toBe('footer'))
+    })
+    it('says that a place becomes empty, and finds a free key', async () => {
+      const { save } = await open({ id: 9, settings, published: true, changed: false, initial: { ...draft(items), title: 'Header', key: 'header' }, lookAtPlaces: async () => ({ keys: ['header', 'header-2'], places: { header: holder } }) })
+      await user.selectOptions(where(), '')
+      screen.getByText('When you publish, the place “Header” is empty until you choose another menu for it.')
+      await waitFor(() => expect(save.mock.lastCall![0].key).toBe('header-3'), { timeout: 3000 })
+    })
+    it('doesn’t take a half typed key for a place', async () => {
+      const { save } = await open({ settings, lookAtPlaces: async () => ({ keys: [], places: {} }) })
+      const key = screen.getByRole('textbox', { name: 'Key' })
+      await user.clear(key)
+      await user.type(key, 'Header')
+      expect(where().value).toBe('')
+      await user.type(key, ' 2')
+      await user.tab()
+      await waitFor(() => expect(save.mock.lastCall![0].key).toBe('header-2'), { timeout: 3000 })
+    })
+    it('says when it doesn’t know, or when someone may not replace a menu', async () => {
+      await open({ settings, lookAtPlaces: async () => undefined })
+      await user.selectOptions(where(), 'header')
+      screen.getByText(/couldn’t be looked up\. If there is one/)
+      cleanup()
+      await open({ settings, lookAtPlaces: async () => ({ keys: [], places: { header: { id: 9, free: false, published: true } } }) })
+      await user.selectOptions(where(), 'header')
+      screen.getByText(/you may not change that one/)
+    })
+    it('asks nothing on a site without places', async () => {
+      await open()
+      expect(screen.queryByRole('combobox', { name: 'Where it shows' })).toBeNull()
+      screen.getByRole('textbox', { name: 'Key' })
+    })
   })
   it('edits each language, and shows what visitors read without a translation', async () => {
     const { save, look } = await open({ locales: [{ code: 'en', label: 'English' }, { code: 'de', label: 'Deutsch' }], defaultLocale: 'en' })
