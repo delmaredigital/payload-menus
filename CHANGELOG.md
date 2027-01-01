@@ -13,7 +13,7 @@ After updating, run `payload generate:importmap`: the list of menus has a new co
 ### Changed
 
 - **Only the setting puts a menu in a place.** Before, a menu got the key `header` when someone named it “Header”. Now its name alone doesn't do that.
-- **Publishing a menu with the key of a place replaces the one that is there,** through the API too. Before, a new menu got another key, such as `header-2`, and a change was refused. It takes the right to change both menus. Keys that aren't in the `menus` option work as before.
+- **Publishing a menu with the key of a place replaces the one that is there,** through the API too. Before, a new menu got another key, such as `header-2`, and a change was refused. It takes the right to see and change both menus. Keys that aren't in the `menus` option work as before.
 - The key only shows for menus without a place.
 
 ### Fixed

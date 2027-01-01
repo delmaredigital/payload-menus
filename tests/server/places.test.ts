@@ -103,6 +103,15 @@ describe('places', () => {
     expect((await call('POST', `/versions/${before.id}`)).status).toBe(200)
     expect([await shown(), await shown('fresh')]).toEqual(['Old', 'Fresh'])
   })
+  it('changes nothing for visitors when an older version comes back as a draft', async () => {
+    const old = await live('Old', 'header')
+    await publish(old, { title: 'Old, newer' })
+    await publish((await make('Fresh', { key: 'header' })).id)
+    const { docs } = (await call('GET', `/versions?where[parent][equals]=${old}&limit=50`)).body
+    const before = docs.find(({ version }: any) => version._status === 'published' && version.key === 'header')
+    expect((await call('POST', `/versions/${before.id}?draft=true`)).status).toBe(200)
+    expect([await shown(), await shown('old-newer'), (await draftOf(old)).key]).toEqual(['Fresh', 'Old', 'header'])
+  })
   it('says in the list where each menu shows', async () => {
     const say = (rowData?: object, language = 'en') => PlaceCell({ rowData, payload: site.payload, i18n: { language, translations: {} } } as never)
     const old = await live('Old', 'header')
@@ -129,6 +138,34 @@ describe('places', () => {
   })
 })
 
+it('asks again when another menu got the place in the meantime', async () => {
+  let meanwhile: (() => Promise<unknown>) | undefined
+  const site = await createSite({ menus: places, overrides: (collection) => ({
+    ...collection, fields: [...collection.fields, { name: 'locked', type: 'checkbox' }], access: { ...collection.access, update: ({ req }) => Boolean(req.user) && { locked: { not_equals: true } } },
+    hooks: { ...collection.hooks, beforeChange: [...(collection.hooks?.beforeChange ?? []), async ({ data }) => { const work = meanwhile; if (data.title === 'Mine') { meanwhile = undefined; await work?.() } return data }] },
+  }) })
+  const { payload, create, menu, request, tokens } = site
+  const open = await menu('header', link('Open').items)
+  const { id } = await create('menus', { title: 'Mine', definition: link('Mine'), _status: 'draft' })
+  // Between the check and the save, the place goes to a menu this person may not change.
+  meanwhile = async () => {
+    await payload.db.updateOne({ collection: 'menus' as never, where: { id: { equals: open.id } }, data: { key: 'open' } })
+    await payload.db.create({ collection: 'menus' as never, data: { title: 'Boss', key: 'header', locked: true, definition: link('Boss'), _status: 'published' } as never })
+  }
+  const refused = await request('PATCH', `/menus/${id}`, { title: 'Mine', key: 'header', _status: 'published' }, tokens.editor)
+  expect([refused.status, refused.body.errors[0].data.errors[0].path]).toEqual([400, 'key'])
+  expect((await getMenu(payload, 'header'))!.items[0]!.label).toBe('Boss')
+})
+it('tells nobody about menus they may not see', async () => {
+  const site = await createSite({ menus: places, overrides: (collection) => ({ ...collection, fields: [...collection.fields, { name: 'secret', type: 'checkbox' }], access: { ...collection.access, read: ({ req }) => Boolean(req.user) && { secret: { not_equals: true } } } }) })
+  await site.menu('header', [], { secret: true, title: 'Project Falcon' })
+  await site.menu('project-falcon', [], { secret: true, title: 'Another' })
+  await site.menu('plain', [])
+  const { body } = await site.request('GET', '/menus/places', undefined, site.tokens.editor)
+  expect(body.keys).toEqual(['plain'])
+  expect(body.places.header).toMatchObject({ free: false })
+  expect(JSON.stringify(body)).not.toMatch(/falcon/i)
+})
 it('lets nobody replace a menu they may not change', async () => {
   const site = await createSite({ menus: places, overrides: (collection) => ({ ...collection, fields: [...collection.fields, { name: 'locked', type: 'checkbox' }], access: { ...collection.access, update: ({ req }) => Boolean(req.user) && { locked: { not_equals: true } } } }) })
   const { payload, menu, request, tokens } = site

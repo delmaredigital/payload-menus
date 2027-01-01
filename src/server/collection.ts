@@ -84,23 +84,24 @@ async function keyToSave(context: MenusContext, { data, originalDoc, operation, 
   const key = (data.key ?? originalDoc?.key) as string | undefined
   const holder = key ? await holderOf(context, key, id, req) : null
   if (!key || !holder) return {}
-  const publishes = data._status === 'published'
+  // A published version that comes back as a draft still says `published` here. A draft that is saved with it does go live.
+  const publishes = data._status === 'published' && !(operation === 'update' && req.context.payloadMenusDraft === 'restored')
   const takes = context.places.has(key)
   if (takes && publishes && !overrideAccess) await mayTake(context, holder.id, req)
   if (operation === 'create') {
     const own = await ownKey(context, String(data.title ?? ''), req)
-    if (takes) planMove(req, own, { place: key, live: publishes })
+    if (takes) planMove(req, own, { place: key, live: publishes, holder: overrideAccess ? 'any' : holder.id })
     return { key: own }
   }
   if (!publishes) {
     // Going offline writes the newest draft to the menu itself, which must not take a key from another one.
-    if (req.context.payloadMenusDraft !== true) return { key: (await liveRow(context, id!, req))?.key }
+    if (!req.context.payloadMenusDraft) return { key: (await liveRow(context, id!, req))?.key }
     if (takes || key === originalDoc?.key) return {}
   }
   // The database only refuses this once the menu is published. By then, nobody remembers changing the key.
   if (!takes) throw refuse(context.slug, 'key', 'Another menu already has this key.', req)
   const own = (await liveRow(context, id!, req))!.key!
-  planMove(req, own, { place: key, live: true })
+  planMove(req, own, { place: key, live: true, holder: overrideAccess ? 'any' : holder.id })
   return { key: own }
 }
 
@@ -143,7 +144,7 @@ export function createCollection(context: MenusContext, { label, tab }: Labels):
     versions: { drafts: true, maxPerDoc: 50 },
     fields, endpoints: createEndpoints(context),
     hooks: {
-      beforeOperation: [({ args, operation, req }) => { if (['update', 'updateByID', 'restoreVersion'].includes(operation)) req.context.payloadMenusDraft = (args as { draft?: boolean }).draft === true; return args }],
+      beforeOperation: [({ args, operation, req }) => { if (['update', 'updateByID', 'restoreVersion'].includes(operation)) req.context.payloadMenusDraft = (args as { draft?: boolean }).draft === true && (operation === 'restoreVersion' ? 'restored' : 'saved'); return args }],
       afterChange: [async ({ doc, req }) => { const key = await finishMove(context, doc.id as string | number, req); return key !== undefined && 'key' in doc ? { ...doc, key } : doc }],
       beforeChange: [async ({ data: { turn: _, turnAt: __, ...data }, originalDoc, operation, overrideAccess, req }) => {
         const id = originalDoc?.id as number | string | undefined

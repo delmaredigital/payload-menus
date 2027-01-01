@@ -19,15 +19,17 @@ export const placesOf = (menus: MenusPluginOptions['menus']): ReadonlySet<string
 
 /** What the builder says about the menu that has a place now. */
 export interface PlaceHolder { id: Id; /** Only for someone who may change it. */ title?: string; /** Whether this person may put another menu there. */ free: boolean; published: boolean }
-export interface Places { /** By key. A place without a menu isn't here. */ places: Record<string, PlaceHolder>; /** Every key in use. */ keys: string[] }
+export interface Places { /** By key. A place without a menu isn't here. */ places: Record<string, PlaceHolder>; /** The keys in use, as far as this person may see them. */ keys: string[] }
 
-/** All of them count, also those this person may not see: the database doesn't take a key twice. */
-async function keysIn({ slug }: MenusContext, req: PayloadRequest): Promise<string[]> {
-  const { docs } = await req.payload.find({ collection: slug as CollectionSlug, select: { key: true } as never, depth: 0, limit: 0, pagination: false, trash: true, req, overrideAccess: true })
+async function keysIn({ slug }: MenusContext, req: PayloadRequest, overrideAccess: boolean): Promise<string[]> {
+  const { docs } = await req.payload.find({ collection: slug as CollectionSlug, select: { key: true } as never, depth: 0, limit: 0, pagination: false, trash: true, req, user: req.user, overrideAccess })
   return (docs as unknown as Row[]).flatMap(({ key }) => key ?? [])
 }
-/** A key for a menu without a place. Its name alone never puts a menu in one. */
-export const ownKey = async (context: MenusContext, text: string, req: PayloadRequest): Promise<string> => freeKey(text, new Set([...context.places, ...await keysIn(context, req)]))
+/**
+ * A key for a menu without a place. Its name alone never puts a menu in one. All
+ * menus count, also those this person may not see: the database doesn't take a key twice.
+ */
+export const ownKey = async (context: MenusContext, text: string, req: PayloadRequest): Promise<string> => freeKey(text, new Set([...context.places, ...await keysIn(context, req, true)]))
 
 const rowOf = ({ slug }: MenusContext, where: Where, req: PayloadRequest) => req.payload.db.findOne({ collection: slug as CollectionSlug, where, req }) as unknown as Promise<Row | null>
 /** The menu itself, and not its newest draft. */
@@ -35,10 +37,14 @@ export const liveRow = (context: MenusContext, id: Id, req: PayloadRequest) => r
 /** Another menu that has this key. */
 export const holderOf = (context: MenusContext, key: string, id: Id | undefined, req: PayloadRequest) => rowOf(context, { and: [{ key: { equals: key } }, ...(id === undefined ? [] : [{ id: { not_equals: id } }])] }, req)
 
+/** Whether this person may see and change a menu. */
 async function mayChange({ slug }: MenusContext, id: Id, req: PayloadRequest): Promise<boolean> {
-  const allowed = await req.payload.collections[slug as CollectionSlug]!.config.access.update({ req, id, slug } as Parameters<Access>[0])
-  if (typeof allowed === 'boolean') return allowed
-  return (await req.payload.count({ collection: slug as CollectionSlug, where: { and: [{ id: { equals: id } }, allowed as Where] }, trash: true, req, overrideAccess: true })).totalDocs > 0
+  const { access } = req.payload.collections[slug as CollectionSlug]!.config
+  const args = { req, id, slug } as Parameters<Access>[0]
+  const rules = [await access.read(args), await access.update(args)]
+  if (rules.some((rule) => !rule)) return false
+  const where = rules.filter((rule) => typeof rule === 'object') as Where[]
+  return !where.length || (await req.payload.count({ collection: slug as CollectionSlug, where: { and: [{ id: { equals: id } }, ...where] }, trash: true, req, overrideAccess: true })).totalDocs > 0
 }
 const refusePlace = ({ slug }: MenusContext, message: string, req: PayloadRequest) => new ValidationError({ collection: slug, errors: [{ message, path: 'key' }] }, req.t)
 /** Who takes a place changes the menu that has it. */
@@ -58,7 +64,7 @@ async function setDraftKey({ slug }: MenusContext, id: Id, key: string, req: Pay
 }
 
 /** A place that a menu gets once it is saved. Until then the other menu keeps it, so a save that fails leaves the site as it was. */
-interface Move { place: string; /** For visitors too, or only in the draft. */ live: boolean }
+interface Move { place: string; /** For visitors too, or only in the draft. */ live: boolean; /** The menu that this person may replace, or `any`. */ holder: Id | 'any' }
 const moves = (req: PayloadRequest) => (req.context.payloadMenusMoves ??= new Map<string, Move>()) as Map<string, Move>
 /** `own` is the key the menu is saved with for now. */
 export const planMove = (req: PayloadRequest, own: string, move: Move) => void moves(req).set(own, move)
@@ -73,6 +79,8 @@ export async function finishMove(context: MenusContext, id: Id, req: PayloadRequ
   const { place, live } = move
   if (live) {
     const holder = await holderOf(context, place, id, req)
+    // Another menu may have got the place since this one was checked.
+    if (holder && move.holder !== 'any' && String(move.holder) !== String(holder.id)) await mayTake(context, holder.id, req)
     const other = holder && await ownKey(context, holder.title ?? '', req)
     try {
       if (holder) await setKey(context, holder.id, other!, req, [{ key: { equals: place } }])
@@ -91,7 +99,7 @@ export async function finishMove(context: MenusContext, id: Id, req: PayloadRequ
 
 /** Which menu has each place now. */
 export async function lookAtPlaces(context: MenusContext, req: PayloadRequest): Promise<Places> {
-  const [keys, holders] = await Promise.all([keysIn(context, req), liveHolders(context, req)])
+  const [keys, holders] = await Promise.all([keysIn(context, req, false), liveHolders(context, req)])
   const collection = context.slug as CollectionSlug
   const places = await Promise.all(holders.map(async ({ id, key, _status }): Promise<[string, PlaceHolder] | undefined> => {
     const draft = await req.payload.findByID({ collection, id, draft: true, depth: 0, disableErrors: true, select: { title: true, key: true } as never, req, overrideAccess: true }) as unknown as Row | null
